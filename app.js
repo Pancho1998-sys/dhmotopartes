@@ -1632,6 +1632,18 @@ async function loadDatabase() {
     await syncFiscalSettingsInputs();
 }
 
+// Guardado tras una eliminación confirmada por el usuario (un producto o cliente).
+// Permite que la tienda quede vacía si era el último elemento (ej: borrar el único
+// producto), sin desactivar la protección contra guardados vacíos accidentales.
+async function saveDatabaseAfterUserDelete() {
+    window._allowEmptyAfterUserDelete = true;
+    try {
+        await saveDatabase();
+    } finally {
+        window._allowEmptyAfterUserDelete = false;
+    }
+}
+
 // Save DB state to LocalStorage and background push to Supabase
 async function saveDatabase(retryCount = 0) {
     if (currentUserRole === 'saas_admin') return;
@@ -1655,7 +1667,7 @@ async function saveDatabase(retryCount = 0) {
         const isStateEmpty = (!state.products || state.products.length === 0) &&
             (!state.sales || state.sales.length === 0) &&
             (!state.customers || state.customers.length === 0);
-        if (isStateEmpty && !window._explicitResetConfirmed) {
+        if (isStateEmpty && !window._explicitResetConfirmed && !window._allowEmptyAfterUserDelete) {
             console.warn("Guardado bloqueado en la nube: intento de guardar estado vacío sin confirmación explícita.");
             return;
         }
@@ -5167,7 +5179,7 @@ window.editProduct = function (id) {
 window.deleteProduct = function (id) {
     if (confirm("¿Estás seguro de que deseas eliminar este producto del catálogo?")) {
         state.products = state.products.filter(p => p.id !== id);
-        saveDatabase();
+        saveDatabaseAfterUserDelete();
         renderInventory();
         playScanSound('fail');
     }
@@ -5688,7 +5700,7 @@ window.printCustomerStatement = function () {
 window.deleteCustomer = function (id) {
     if (confirm("¿Deseas eliminar a este cliente de la base de datos? Sus puntos acumulados y registro de cuenta corriente se perderán.")) {
         state.customers = state.customers.filter(c => c.id !== id);
-        saveDatabase();
+        saveDatabaseAfterUserDelete();
         renderCustomers();
         playScanSound('fail');
     }

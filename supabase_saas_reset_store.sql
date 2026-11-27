@@ -7,9 +7,10 @@
 -- 2. Función saas_reset_store(target_store_id): vacía productos, ventas,
 --    clientes y carrito de una tienda. Verifica en el SERVIDOR que quien la
 --    llama sea saas_admin; cualquier otro rango recibe un error.
--- 3. Trigger guard_store_state_wipe: rechaza cualquier guardado que deje una
---    tienda con datos totalmente vacía si no lo hace un saas_admin
---    (protege aunque alguien intente saltarse la interfaz).
+-- 3. Trigger guard_store_state_wipe: rechaza cualquier guardado que vacíe de
+--    golpe una tienda con 2 o más productos/ventas/clientes si no lo hace un
+--    saas_admin (protege aunque alguien intente saltarse la interfaz).
+--    Borrar el último elemento de a uno sigue permitido.
 -- ==============================================================================
 
 -- Cantidad de elementos de un arreglo JSON (0 si no es arreglo)
@@ -135,7 +136,9 @@ BEGIN
              + public.jsonb_array_count(NEW.state->'sales')
              + public.jsonb_array_count(NEW.state->'customers');
 
-  IF old_total > 0 AND new_total = 0 AND public.get_my_role() IS DISTINCT FROM 'saas_admin' THEN
+  -- Solo se bloquea el vaciado MASIVO (2 o más elementos de una vez).
+  -- Borrar el último producto/cliente de a uno (old_total = 1) es una operación normal.
+  IF old_total > 1 AND new_total = 0 AND public.get_my_role() IS DISTINCT FROM 'saas_admin' THEN
     RAISE EXCEPTION 'Limpieza total bloqueada: solo el Administrador SaaS puede vaciar los datos de una tienda.'
       USING ERRCODE = '42501';
   END IF;
