@@ -259,17 +259,20 @@ DECLARE
   current_state jsonb;
   next_version int;
 BEGIN
-  IF public.get_my_role() <> 'saas_admin' THEN
-    RAISE EXCEPTION 'Acceso denegado: solo saas_admin puede configurar el PIN de inventario.';
+  IF public.get_my_role() IS DISTINCT FROM 'saas_admin' THEN
+    RAISE EXCEPTION 'Acceso denegado: solo saas_admin puede configurar el PIN de inventario.'
+      USING ERRCODE = '42501';
   END IF;
 
   SELECT state INTO current_state
   FROM public.store_states
-  WHERE store_id = target_store_id;
+  WHERE store_id = target_store_id
+  FOR UPDATE;
 
   IF current_state IS NULL THEN
     current_state := jsonb_build_object(
       'version', 1,
+      'products', '[]'::jsonb,
       'settings', jsonb_build_object('inventoryAuthPin', COALESCE(BTRIM(new_pin), ''))
     );
     INSERT INTO public.store_states (store_id, state, updated_at)
@@ -292,3 +295,7 @@ BEGIN
   END IF;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.saas_set_store_inventory_pin(uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.saas_set_store_inventory_pin(uuid, text) FROM anon;
+GRANT EXECUTE ON FUNCTION public.saas_set_store_inventory_pin(uuid, text) TO authenticated;

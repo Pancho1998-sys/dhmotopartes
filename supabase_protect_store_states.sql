@@ -4,7 +4,11 @@
 -- ==============================================================================
 
 CREATE OR REPLACE FUNCTION public.protect_store_states_from_wipe()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
 DECLARE
     old_products_count INTEGER := 0;
     new_products_count INTEGER := 0;
@@ -30,15 +34,17 @@ BEGIN
         END IF;
     END IF;
 
-    -- 3. Bloquear borrados masivos repentinos (ej: pasar de >= 20 productos a <= 5)
+    -- 3. Bloquear borrados masivos repentinos (ej: pasar de >= 20 productos a <= 5),
+    --    salvo autorización explícita o que lo haga el Administrador SaaS (Limpieza Total).
     IF old_products_count >= 20 AND new_products_count <= 5
-       AND COALESCE(NEW.state->>'_allowDestructiveReset', 'false') <> 'true' THEN
+       AND COALESCE(NEW.state->>'_allowDestructiveReset', 'false') <> 'true'
+       AND public.get_my_role() IS DISTINCT FROM 'saas_admin' THEN
         RAISE EXCEPTION 'BLOQUEADO: Intento de reducir productos de % a % sin autorización explícita.', old_products_count, new_products_count;
     END IF;
 
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
 DROP TRIGGER IF EXISTS trg_protect_store_states_wipe ON public.store_states;
 CREATE TRIGGER trg_protect_store_states_wipe
