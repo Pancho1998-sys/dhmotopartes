@@ -38,7 +38,8 @@ if (!/^\d{4}\.\d{1,2}\.\d{1,2}(\.\d+)?$/.test(version || '')) {
 }
 
 const step = (msg) => console.log(`\n▶ ${msg}`);
-const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32', ...opts });
+// En Windows, npx es un .cmd y necesita shell; node no (así los argumentos van sin concatenar)
+const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32' && cmd === 'npx', ...opts });
 
 // 1. Versión
 step(`Versión ${version}`);
@@ -111,7 +112,7 @@ async function smokeTest() {
         if (!info) throw new Error('El ejecutable no respondió en el puerto 8000 (¿hay otro sistema abierto?).');
         if (info.version !== version) throw new Error(`El ejecutable informa la versión ${info.version}, se esperaba ${version}.`);
         const page = await get('/');
-        if (page.code !== 200 || !page.body.includes('app.js?v=')) throw new Error('El ejecutable no sirve la página principal.');
+        if (page.code !== 200 || !page.body.includes('js/01-nucleo.js?v=')) throw new Error('El ejecutable no sirve la página principal.');
         console.log(`  ✓ Arranca y responde con la versión ${info.version}`);
     } finally {
         child.kill();

@@ -22,6 +22,7 @@
 
     const t = {
         alerts,
+        jsErrors,
         ok(cond, name, detail) {
             results.push({ name, ok: !!cond, detail: cond ? '' : (detail !== undefined ? String(detail) : '') });
         },

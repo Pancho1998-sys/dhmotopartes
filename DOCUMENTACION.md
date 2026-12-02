@@ -15,7 +15,7 @@ El espacio de trabajo consta de los siguientes componentes clave:
 | Archivo / Carpeta | Tipo | Descripción |
 | :--- | :--- | :--- |
 | [index.html](file:///c:/Users/Julian%20Karata/Downloads/dhmotopartes/index.html) | Frontend HTML | Estructura principal de la interfaz Single Page Application (SPA). Contiene todas las vistas y modales del sistema. |
-| [app.js](file:///c:/Users/Julian%20Karata/Downloads/dhmotopartes/app.js) | Frontend JS | Núcleo del sistema: lógica de negocio, enrutador interno, gestor de estado global y sincronización con Supabase. |
+| [js/](js/) | Frontend JS | Lógica del sistema dividida en 18 módulos numerados (se cargan en orden desde index.html): núcleo, sincronización, POS, inventario, caja, reportes, etc. |
 | [components.js](file:///c:/Users/Julian%20Karata/Downloads/dhmotopartes/components.js) | Frontend JS | Componentes interactivos como el gráfico SVG de ventas y plantillas HTML dinámicas (p. ej., tickets de compra). |
 | [style.css](file:///c:/Users/Julian%20Karata/Downloads/dhmotopartes/style.css) | Estilos CSS | Diseño visual premium con soporte para modo oscuro/claro y variables dinámicas. |
 | [server.py](file:///c:/Users/Julian%20Karata/Downloads/dhmotopartes/server.py) | Backend Python | Servidor HTTP local que sirve los archivos estáticos y expone APIs JSON para guardar la base de datos localmente. |
@@ -102,7 +102,7 @@ El sistema restringe el acceso a las vistas y las consultas de base de datos seg
 
 ## 🔒 Mecanismos de Concurrencia (Optimistic Locking)
 
-Para evitar la pérdida de datos en entornos donde múltiples cajeros realizan ventas al mismo tiempo, el sistema implementa un algoritmo de **Bloqueo Optimista** basado en versiones en [app.js:L738](file:///c:/Users/Julian%20Karata/Downloads/dhmotopartes/app.js#L738):
+Para evitar la pérdida de datos en entornos donde múltiples cajeros realizan ventas al mismo tiempo, el sistema implementa un algoritmo de **Bloqueo Optimista** basado en versiones en [js/02-inicio-y-sincronizacion.js](js/02-inicio-y-sincronizacion.js):
 1. Cada vez que se modifica la base de datos localmente, se incrementa un campo `version` en el estado JSON.
 2. Al guardar en Supabase, se condiciona la consulta: `.eq('state->>version', oldVersion.toString())`.
 3. Si otra terminal guardó una venta una fracción de segundo antes, la actualización fallará por colisión de versión.

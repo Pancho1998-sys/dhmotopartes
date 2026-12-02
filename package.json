@@ -1,6 +1,6 @@
 {
   "name": "dhmotopartes-server",
-  "version": "1.0.0",
+  "version": "2026.12.2",
   "description": "DHMotopartes - Servidor local para distribución standalone",
   "main": "server.js",
   "bin": "server.js",
@@ -11,7 +11,7 @@
     "outputPath": ".",
     "assets": [
       "index.html",
-      "app.js",
+      "js/*.js",
       "components.js",
       "fiscal.js",
       "style.css",
