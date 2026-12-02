@@ -20,8 +20,8 @@ El espacio de trabajo consta de los siguientes componentes clave:
 | [style.css](file:///c:/Users/Julian%20Karata/Downloads/dhmotopartes/style.css) | Estilos CSS | Diseño visual premium con soporte para modo oscuro/claro y variables dinámicas. |
 | [server.py](file:///c:/Users/Julian%20Karata/Downloads/dhmotopartes/server.py) | Backend Python | Servidor HTTP local que sirve los archivos estáticos y expone APIs JSON para guardar la base de datos localmente. |
 | [supabase-config.js](file:///c:/Users/Julian%20Karata/Downloads/dhmotopartes/supabase-config.js) | Configuración | Inicialización del cliente de Supabase JS SDK. |
-| [supabase_saas_migration.sql](file:///c:/Users/Julian%20Karata/Downloads/dhmotopartes/supabase_saas_migration.sql) | Script SQL | Esquema de base de datos de Supabase, funciones PL/pgSQL, políticas RLS y triggers de seguridad. |
-| [stress_test.py](file:///c:/Users/Julian%20Karata/Downloads/dhmotopartes/stress_test.py) | Utilidad | Script de prueba para validar la resistencia de Supabase ante guardados concurrentes y el sistema de bloqueo optimista. |
+| [supabase/sql/00_INSTALACION_INICIAL_BORRA_TODO.sql](supabase/sql/00_INSTALACION_INICIAL_BORRA_TODO.sql) | Script SQL | Esquema de base de datos de Supabase, funciones PL/pgSQL, políticas RLS y triggers de seguridad. |
+| [scripts/peligrosos/stress_test.py](scripts/peligrosos/stress_test.py) | Utilidad | Script de prueba para validar la resistencia de Supabase ante guardados concurrentes y el sistema de bloqueo optimista. |
 | [dhmotopartes_db.json](file:///c:/Users/Julian%20Karata/Downloads/dhmotopartes/dhmotopartes_db.json) | Base de datos | Almacenamiento local del estado global en formato JSON cuando se utiliza el modo local. |
 
 ---

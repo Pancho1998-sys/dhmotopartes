@@ -29,3 +29,9 @@ dist/
 # Local backups and nightly backup credentials
 backups/
 backup-config.json
+
+# Capturas y logs de herramientas de prueba
+.playwright-mcp/
+
+# Dependencias de Node (pruebas automáticas)
+node_modules/
