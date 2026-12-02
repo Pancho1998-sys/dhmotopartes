@@ -1,6 +1,6 @@
 {
   "name": "dhmotopartes-server",
-  "version": "2026.12.3",
+  "version": "2026.12.4",
   "description": "DHMotopartes - Servidor local para distribución standalone",
   "main": "server.js",
   "bin": "server.js",
