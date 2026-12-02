@@ -1,0 +1,6 @@
+#!/bin/sh
+# Antes de cada commit: actualiza el ?v= de los .js/.css en index.html
+# si alguno cambió, y lo incluye en el commit.
+# Para activarlo (una sola vez por computadora):  git config core.hooksPath .githooks
+node scripts/actualizar-versiones.js >/dev/null || exit 1
+git add index.html
