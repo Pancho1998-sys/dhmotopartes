@@ -1323,6 +1323,8 @@ function syncSettingsInputs() {
         if (taxEl) taxEl.value = state.settings.storeTax || 0;
         const geminiKeyEl = document.getElementById('set-gemini-api-key');
         if (geminiKeyEl) geminiKeyEl.value = state.settings.geminiApiKey || "";
+        const invPinEl = document.getElementById('set-store-inventory-pin');
+        if (invPinEl) invPinEl.value = state.settings.inventoryAuthPin || "";
 
         // Brand & Design Sync
         const cardBgType = state.settings.cardBgType || "default";
@@ -4936,10 +4938,13 @@ function generateUniqueProductSku(extraUsedSkus = null) {
 }
 
 // Create or edit product in DB
-function saveProduct(e) {
+async function saveProduct(e) {
     e.preventDefault();
 
     const id = document.getElementById('product-id-field').value;
+    if (!(await requireInventoryAuth(id ? 'Modificar producto en inventario' : 'Cargar nuevo producto al inventario'))) {
+        return;
+    }
     let sku = document.getElementById('prod-sku').value.trim().toUpperCase();
     const name = document.getElementById('prod-name').value.trim();
     const category = document.getElementById('prod-category').value;
@@ -5169,8 +5174,11 @@ window.editProduct = function (id) {
     openModal('modal-product');
 };
 
-window.deleteProduct = function (id) {
+window.deleteProduct = async function (id) {
     if (confirm("¿Estás seguro de que deseas eliminar este producto del catálogo?")) {
+        if (!(await requireInventoryAuth('Eliminar producto del inventario'))) {
+            return;
+        }
         state.products = state.products.filter(p => p.id !== id);
         saveDatabase();
         renderInventory();
@@ -6301,6 +6309,8 @@ function saveSettings(e) {
     const currency = document.getElementById('set-store-currency').value.trim();
     const storeTax = parseFloat(document.getElementById('set-store-tax').value) || 0;
     const geminiApiKey = document.getElementById('set-gemini-api-key') ? document.getElementById('set-gemini-api-key').value.trim() : (state.settings.geminiApiKey || '');
+    const invPinInput = document.getElementById('set-store-inventory-pin');
+    const inventoryAuthPin = invPinInput ? invPinInput.value.trim() : (state.settings.inventoryAuthPin || '');
 
     const cardBgType = document.getElementById('set-card-bg-type').value;
     const cardBgColor = document.getElementById('set-card-bg-color').value;
@@ -6335,7 +6345,8 @@ function saveSettings(e) {
         whatsapp,
         instagram,
         brandDescription,
-        geminiApiKey
+        geminiApiKey,
+        inventoryAuthPin
     };
 
     // Apply brand settings dynamically
@@ -8847,8 +8858,12 @@ function showExcelImportPreview() {
     openModal('modal-excel-preview');
 }
 
-function confirmExcelImport() {
+async function confirmExcelImport() {
     if (tempExcelProducts.length === 0) return;
+
+    if (!(await requireInventoryAuth('Importar / actualizar productos desde Excel'))) {
+        return;
+    }
 
     let created = 0;
     let updated = 0;
@@ -9682,9 +9697,13 @@ window.applyGlobalMarginToStaging = function() {
     playScanSound('success');
 };
 
-window.authorizeStockReception = function() {
+window.authorizeStockReception = async function() {
     if (!tempStagingItems || tempStagingItems.length === 0) {
         alert("No hay ningún producto en la lista de Carga Prevista para autorizar.");
+        return;
+    }
+
+    if (!(await requireInventoryAuth('Autorizar ingreso de mercadería al inventario'))) {
         return;
     }
 
@@ -10459,6 +10478,75 @@ function syncVariantsSectionVisibility() {
     if (addBtnLabel) {
         addBtnLabel.textContent = isHdRacing ? 'Nuevo Producto' : 'Nuevo Repuesto / Herramienta';
     }
+    const pinGroup = document.getElementById('set-inventory-pin-group');
+    if (pinGroup) {
+        pinGroup.style.display = isHdRacing ? '' : 'none';
+    }
+}
+
+/**
+ * Prompt for inventory authorization code/password (only enforced in HD Racing).
+ */
+function requireInventoryAuth(actionLabel = 'modificar el inventario') {
+    if (!isVariantsFeatureAllowedForStore()) {
+        return Promise.resolve(true);
+    }
+
+    const expectedPin = ((state && state.settings && state.settings.inventoryAuthPin) || '1234').toString().trim();
+    const modal = document.getElementById('modal-inventory-auth');
+    const form = document.getElementById('inventory-auth-form');
+    const input = document.getElementById('inventory-auth-pin-input');
+    const errorEl = document.getElementById('inventory-auth-error');
+    const labelEl = document.getElementById('inventory-auth-action-label');
+    const cancelBtn = document.getElementById('inventory-auth-cancel-btn');
+    const closeBtn = document.getElementById('inventory-auth-close-btn');
+
+    if (!modal || !form || !input) {
+        const entered = prompt(`Autorización requerida (${actionLabel}). Ingrese el código autorizado:`);
+        if (entered === null) return Promise.resolve(false);
+        if (entered.trim() === expectedPin) return Promise.resolve(true);
+        alert('Código de autorización incorrecto.');
+        return Promise.resolve(false);
+    }
+
+    return new Promise((resolve) => {
+        if (labelEl) labelEl.textContent = `Acción: ${actionLabel}. Ingrese el código de persona autorizada.`;
+        if (errorEl) errorEl.style.display = 'none';
+        input.value = '';
+        modal.classList.add('active');
+        if (window.lucide) lucide.createIcons();
+        setTimeout(() => input.focus(), 50);
+
+        const cleanup = (result) => {
+            form.removeEventListener('submit', onSubmit);
+            if (cancelBtn) cancelBtn.removeEventListener('click', onCancel);
+            if (closeBtn) closeBtn.removeEventListener('click', onCancel);
+            document.removeEventListener('keydown', onKeyDown);
+            modal.classList.remove('active');
+            resolve(result);
+        };
+
+        const onSubmit = (ev) => {
+            ev.preventDefault();
+            if (input.value.trim() === expectedPin) {
+                cleanup(true);
+            } else {
+                if (errorEl) errorEl.style.display = 'block';
+                input.select();
+                if (typeof playScanSound === 'function') playScanSound('fail');
+            }
+        };
+
+        const onCancel = () => cleanup(false);
+        const onKeyDown = (ev) => {
+            if (ev.key === 'Escape') cleanup(false);
+        };
+
+        form.addEventListener('submit', onSubmit);
+        if (cancelBtn) cancelBtn.addEventListener('click', onCancel);
+        if (closeBtn) closeBtn.addEventListener('click', onCancel);
+        document.addEventListener('keydown', onKeyDown);
+    });
 }
 
 function isVariantsEditorEnabled() {

@@ -1547,6 +1547,11 @@
                                             <input type="number" id="set-store-tax" required min="0" max="100" step="0.5" value="15">
                                         </div>
                                     </div>
+                                    <div class="form-group" id="set-inventory-pin-group" style="display: none;">
+                                        <label for="set-store-inventory-pin">Código / Contraseña de Autorización de Inventario</label>
+                                        <input type="password" id="set-store-inventory-pin" placeholder="Por defecto: 1234" autocomplete="new-password">
+                                        <span class="small text-muted">Se solicitará para cargar, modificar o eliminar productos en HD Racing (por defecto: <code>1234</code>).</span>
+                                    </div>
                                     <button type="submit" class="btn btn-primary w-full">
                                         <i data-lucide="save"></i> Guardar Cambios
                                     </button>
@@ -3418,6 +3423,32 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary" data-close-modal="modal-pos-shortcuts">Entendido [Esc]</button>
             </div>
+        </div>
+    </div>
+
+    <!-- MODAL: AUTORIZACIÓN DE INVENTARIO (SOLO HD RACING) -->
+    <div class="modal-backdrop" id="modal-inventory-auth">
+        <div class="modal-box modal-small">
+            <div class="modal-header">
+                <h3 class="modal-title"><i data-lucide="shield-check" class="icon-inline text-primary"></i> Autorización Requerida</h3>
+                <button type="button" class="btn-icon" id="inventory-auth-close-btn" aria-label="Cerrar"><i data-lucide="x"></i></button>
+            </div>
+            <form id="inventory-auth-form">
+                <div class="modal-body">
+                    <p class="small text-muted" id="inventory-auth-action-label" style="margin-bottom: 12px;">
+                        Esta acción modificará el inventario.
+                    </p>
+                    <div class="form-group">
+                        <label for="inventory-auth-pin-input">Código / Contraseña de Autorización *</label>
+                        <input type="password" id="inventory-auth-pin-input" required placeholder="Ingrese el código autorizado" autocomplete="current-password">
+                        <span class="small text-danger" id="inventory-auth-error" style="display: none; margin-top: 6px; font-weight: 600;">Código incorrecto. Intente nuevamente.</span>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="inventory-auth-cancel-btn">Cancelar</button>
+                    <button type="submit" class="btn btn-primary"><i data-lucide="check"></i> Autorizar</button>
+                </div>
+            </form>
         </div>
     </div>
 
