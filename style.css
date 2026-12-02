@@ -3374,3 +3374,20 @@ body.catalog-fullscreen .content-container {
     border-color: var(--primary);
     color: var(--primary);
 }
+
+/* ==========================================================================
+   Cajero en Inventario: ve productos, precios y stock, pero no costos ni
+   márgenes, y no importa/exporta ni escanea con IA (eso es del administrador).
+   ========================================================================== */
+body.role-cajero #inventory-export-excel,
+body.role-cajero #btn-reception-ai,
+body.role-cajero label:has(#inventory-import-excel),
+body.role-cajero .form-group:has(#prod-cost),
+body.role-cajero #inventory-table th:nth-child(4),
+body.role-cajero #inventory-table td:nth-child(4),
+body.role-cajero #inventory-table th:nth-child(7),
+body.role-cajero #inventory-table td:nth-child(7),
+body.role-cajero #inventory-table th:nth-child(8),
+body.role-cajero #inventory-table td:nth-child(8) {
+    display: none !important;
+}

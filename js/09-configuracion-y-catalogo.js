@@ -64,6 +64,10 @@ function saveSettings(e) {
         geminiApiKey,
         inventoryAuthPin
     };
+    // En la nube el código de autorización vive cifrado en el servidor (lo cambia el Administrador SaaS)
+    if (typeof isCloudStoreSession === 'function' && isCloudStoreSession()) {
+        delete state.settings.inventoryAuthPin;
+    }
 
     // Apply brand settings dynamically
     applyBrandSettings();

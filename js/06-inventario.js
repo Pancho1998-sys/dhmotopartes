@@ -213,7 +213,11 @@ async function saveProduct(e) {
     e.preventDefault();
 
     const id = document.getElementById('product-id-field').value;
-    if (!(await requireInventoryAuth(id ? 'Modificar producto en inventario' : 'Cargar nuevo producto al inventario'))) {
+    // El id del producto nuevo se define antes, para que la autorización sea para ESE producto
+    const newProductId = id ? null : `p_${Date.now()}`;
+    const authName = (document.getElementById('prod-name').value || '').trim();
+    if (!(await requireInventoryAuth(id ? 'Modificar producto en inventario' : 'Cargar nuevo producto al inventario',
+        { action: id ? 'edit' : 'create', productId: id || newProductId, productName: authName }))) {
         return;
     }
     let sku = document.getElementById('prod-sku').value.trim().toUpperCase();
@@ -271,7 +275,7 @@ async function saveProduct(e) {
         }
 
         state.products.push({
-            id: `p_${Date.now()}`,
+            id: newProductId,
             sku, name, category, cost, price, priceWholesale, 
             priceDiscount: priceWholesale, // mantener por compatibilidad
             stock: finalStock, 
@@ -449,7 +453,9 @@ window.editProduct = function (id) {
 
 window.deleteProduct = async function (id) {
     if (confirm("¿Estás seguro de que deseas eliminar este producto del catálogo?")) {
-        if (!(await requireInventoryAuth('Eliminar producto del inventario'))) {
+        const toDelete = state.products.find(p => p.id === id);
+        if (!(await requireInventoryAuth('Eliminar producto del inventario',
+            { action: 'delete', productId: id, productName: toDelete ? toDelete.name : '' }))) {
             return;
         }
         state.products = state.products.filter(p => p.id !== id);

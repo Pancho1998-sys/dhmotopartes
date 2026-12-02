@@ -12,7 +12,7 @@
     <!-- Lucide Icons (Local bundle for offline support) -->
     <script src="lucide.min.js?v=d211773356"></script>
     <!-- SheetJS for Excel import/export (loaded dynamically when needed) -->
-    <link rel="stylesheet" href="style.css?v=3d8e1584d4">
+    <link rel="stylesheet" href="style.css?v=d4f43da396">
     <!-- Dynamic custom styles for SaaS branding -->
     <style id="custom-brand-styles"></style>
 </head>
@@ -3426,7 +3426,34 @@
         </div>
     </div>
 
-    <!-- MODAL: AUTORIZACIÓN DE INVENTARIO (SOLO HD RACING) -->
+    <!-- MODAL: REGISTRO DE AUTORIZACIONES (Panel SaaS) -->
+    <div class="modal-backdrop" id="modal-auth-log">
+        <div class="modal-box modal-large">
+            <div class="modal-header">
+                <h3 class="modal-title"><i data-lucide="history" class="icon-inline text-primary"></i> <span id="auth-log-title">Registro de autorizaciones</span></h3>
+                <button type="button" class="btn-icon modal-close-btn" data-close-modal="modal-auth-log" aria-label="Cerrar"><i data-lucide="x"></i></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted" style="margin-bottom: 10px;">Cada vez que se pidió el código del administrador: quién, para qué producto y si el código fue correcto. Se guardan los últimos 12 meses.</p>
+                <div class="table-responsive" style="max-height: 60vh; overflow: auto;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Fecha / Hora</th>
+                                <th>Usuario</th>
+                                <th>Acción</th>
+                                <th>Producto</th>
+                                <th class="text-center">Resultado</th>
+                            </tr>
+                        </thead>
+                        <tbody id="auth-log-table-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: AUTORIZACIÓN DE INVENTARIO -->
     <div class="modal-backdrop" id="modal-inventory-auth">
         <div class="modal-box modal-small">
             <div class="modal-header">
@@ -3461,21 +3488,21 @@
     <script src="fiscal.js?v=75daa88de5"></script>
     <!-- Lógica del sistema, dividida por módulos (se cargan en este orden) -->
     <script src="js/01-nucleo.js?v=d98659eee7"></script>
-    <script src="js/02-inicio-y-sincronizacion.js?v=9357f4fc7d"></script>
-    <script src="js/03-interfaz-general.js?v=2dd1809774"></script>
+    <script src="js/02-inicio-y-sincronizacion.js?v=576a6c06f5"></script>
+    <script src="js/03-interfaz-general.js?v=037911b83a"></script>
     <script src="js/04-dashboard.js?v=0af61145f3"></script>
     <script src="js/05-punto-de-venta.js?v=da1acb6506"></script>
-    <script src="js/06-inventario.js?v=f6280f6ee0"></script>
+    <script src="js/06-inventario.js?v=84a88442c7"></script>
     <script src="js/07-clientes-y-proveedores.js?v=4d3f1c52cd"></script>
     <script src="js/08-historial-de-ventas.js?v=63dd6bf345"></script>
-    <script src="js/09-configuracion-y-catalogo.js?v=2cef1d3e00"></script>
+    <script src="js/09-configuracion-y-catalogo.js?v=e1fd8c60ff"></script>
     <script src="js/10-caja.js?v=1a82d89d25"></script>
     <script src="js/11-metricas.js?v=77eff91e05"></script>
-    <script src="js/12-importacion-excel.js?v=5af23915aa"></script>
-    <script src="js/13-recepcion-con-ia.js?v=a5b97d6bd8"></script>
-    <script src="js/14-cajeros-y-panel-saas.js?v=7ab6497195"></script>
+    <script src="js/12-importacion-excel.js?v=986f0c3c55"></script>
+    <script src="js/13-recepcion-con-ia.js?v=82cde6d8f7"></script>
+    <script src="js/14-cajeros-y-panel-saas.js?v=d58e3c2a75"></script>
     <script src="js/15-carrito-catalogo.js?v=7a35632c69"></script>
-    <script src="js/16-talles-y-combos.js?v=e76defba94"></script>
+    <script src="js/16-talles-y-combos.js?v=b31bc4e64f"></script>
     <script src="js/17-reportes.js?v=9778237bc2"></script>
     <script src="js/18-respaldos-y-actualizacion.js?v=ba73ecd56e"></script>
 </body>

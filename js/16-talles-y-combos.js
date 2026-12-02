@@ -49,19 +49,75 @@ function syncVariantsSectionVisibility() {
     }
     const pinGroup = document.getElementById('set-inventory-pin-group');
     if (pinGroup) {
-        pinGroup.style.display = isInventoryPinRequiredForStore() ? '' : 'none';
+        // Solo en Modo Local: en la nube el código lo cambia el Administrador SaaS desde su panel
+        const cloudSession = typeof isCloudStoreSession === 'function' && isCloudStoreSession();
+        pinGroup.style.display = (isInventoryPinRequiredForStore() && !cloudSession) ? '' : 'none';
     }
 }
 
 /**
- * Pide el código de autorización de inventario (solo en tiendas con esa función activada).
+ * Pide la autorización del administrador antes de crear, editar o eliminar productos.
+ *
+ *  - Cajero (en la nube): SIEMPRE. El administrador escribe su código en esta PC y el
+ *    servidor lo verifica (request_inventory_authorization), dejando un permiso de un
+ *    solo uso para ESE producto. Sin ese permiso la base rechaza el cambio.
+ *  - Administrador: solo si la tienda tiene "Exigir código" activado (Panel SaaS).
+ *  - Modo Local (sin nube): se compara con el código guardado en la configuración local.
+ *
+ * opts: { action: 'create'|'edit'|'delete'|'bulk', productId, productName }
  */
-function requireInventoryAuth(actionLabel = 'modificar el inventario') {
-    if (!isInventoryPinRequiredForStore()) {
+function requireInventoryAuth(actionLabel = 'modificar el inventario', opts = {}) {
+    const cloud = typeof isCloudStoreSession === 'function' && isCloudStoreSession();
+    const isCashier = currentUserRole === 'cajero';
+    if (!isCashier && !isInventoryPinRequiredForStore()) {
         return Promise.resolve(true);
     }
 
-    const expectedPin = ((state && state.settings && state.settings.inventoryAuthPin) || '1234').toString().trim();
+    // Verificador: devuelve { ok } o { ok:false, message, retry }
+    const verify = cloud
+        ? async (pin) => {
+            let res;
+            try {
+                res = await supabaseClient.rpc('request_inventory_authorization', {
+                    pin,
+                    action: opts.action || 'bulk',
+                    product_id: opts.productId || null,
+                    product_name: opts.productName || null
+                });
+            } catch (e) {
+                res = { error: e };
+            }
+            if (res.error) {
+                const msg = String(res.error.message || res.error);
+                if (/request_inventory_authorization|function|schema cache/i.test(msg)) {
+                    // SQL 08 todavía sin ejecutar: el administrador sigue con el código de antes
+                    if (!isCashier) {
+                        const oldPin = ((state && state.settings && state.settings.inventoryAuthPin) || '1234').toString().trim();
+                        return pin === oldPin ? { ok: true } : { ok: false, retry: true, message: 'Código incorrecto. Intente nuevamente.' };
+                    }
+                    return { ok: false, retry: false, message: 'Falta ejecutar el SQL 08 en Supabase (autorización del administrador).' };
+                }
+                return { ok: false, retry: true, message: 'No se pudo verificar el código: ' + msg };
+            }
+            const d = res.data || {};
+            if (d.ok) return { ok: true };
+            if (d.error === 'SIN_CODIGO') {
+                // Sin código configurado: el administrador sigue pudiendo trabajar; el cajero no.
+                if (!isCashier) return { ok: true };
+                return { ok: false, retry: false, message: 'Esta tienda todavía no tiene código de autorización. Pedile al Administrador SaaS que lo configure.' };
+            }
+            if (d.error === 'BLOQUEADO') {
+                const min = Math.max(1, Math.ceil((d.seconds || 300) / 60));
+                return { ok: false, retry: false, message: `Demasiados códigos incorrectos. Autorización bloqueada por ${min} minuto${min === 1 ? '' : 's'}.` };
+            }
+            const left = d.remaining;
+            return { ok: false, retry: true, message: 'Código incorrecto.' + (left ? ` Quedan ${left} intento${left === 1 ? '' : 's'}.` : '') };
+        }
+        : async (pin) => {
+            const expectedPin = ((state && state.settings && state.settings.inventoryAuthPin) || '1234').toString().trim();
+            return pin === expectedPin ? { ok: true } : { ok: false, retry: true, message: 'Código incorrecto. Intente nuevamente.' };
+        };
+
     const modal = document.getElementById('modal-inventory-auth');
     const form = document.getElementById('inventory-auth-form');
     const input = document.getElementById('inventory-auth-pin-input');
@@ -69,40 +125,67 @@ function requireInventoryAuth(actionLabel = 'modificar el inventario') {
     const labelEl = document.getElementById('inventory-auth-action-label');
     const cancelBtn = document.getElementById('inventory-auth-cancel-btn');
     const closeBtn = document.getElementById('inventory-auth-close-btn');
+    const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
+    const who = isCashier ? 'Pedile al administrador que escriba su código.' : 'Ingrese el código de persona autorizada.';
+    const productTxt = opts.productName ? ` "${opts.productName}"` : '';
 
     if (!modal || !form || !input) {
-        const entered = prompt(`Autorización requerida (${actionLabel}). Ingrese el código autorizado:`);
+        const entered = prompt(`Autorización requerida (${actionLabel}${productTxt}). ${who}`);
         if (entered === null) return Promise.resolve(false);
-        if (entered.trim() === expectedPin) return Promise.resolve(true);
-        alert('Código de autorización incorrecto.');
-        return Promise.resolve(false);
+        return verify(entered.trim()).then(r => {
+            if (!r.ok) alert(r.message);
+            return r.ok;
+        });
     }
 
     return new Promise((resolve) => {
-        if (labelEl) labelEl.textContent = `Acción: ${actionLabel}. Ingrese el código de persona autorizada.`;
+        if (labelEl) labelEl.textContent = `Acción: ${actionLabel}${productTxt}. ${who}`;
         if (errorEl) errorEl.style.display = 'none';
         input.value = '';
+        input.disabled = false;
+        if (submitBtn) submitBtn.disabled = false;
         modal.classList.add('active');
         if (window.lucide) lucide.createIcons();
         setTimeout(() => input.focus(), 50);
 
+        let busy = false;
         const cleanup = (result) => {
             form.removeEventListener('submit', onSubmit);
             if (cancelBtn) cancelBtn.removeEventListener('click', onCancel);
             if (closeBtn) closeBtn.removeEventListener('click', onCancel);
             document.removeEventListener('keydown', onKeyDown);
             modal.classList.remove('active');
+            input.value = '';
             resolve(result);
         };
 
-        const onSubmit = (ev) => {
+        const showError = (msg) => {
+            if (errorEl) {
+                errorEl.textContent = msg;
+                errorEl.style.display = 'block';
+            }
+            if (typeof playScanSound === 'function') playScanSound('fail');
+        };
+
+        const onSubmit = async (ev) => {
             ev.preventDefault();
-            if (input.value.trim() === expectedPin) {
+            if (busy) return;
+            busy = true;
+            if (submitBtn) submitBtn.disabled = true;
+            const r = await verify(input.value.trim());
+            busy = false;
+            if (submitBtn) submitBtn.disabled = false;
+            if (r.ok) {
                 cleanup(true);
+                return;
+            }
+            showError(r.message);
+            if (r.retry) {
+                input.value = '';
+                input.focus();
             } else {
-                if (errorEl) errorEl.style.display = 'block';
-                input.select();
-                if (typeof playScanSound === 'function') playScanSound('fail');
+                input.disabled = true;
+                if (submitBtn) submitBtn.disabled = true;
             }
         };
 

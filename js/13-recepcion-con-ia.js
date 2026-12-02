@@ -785,7 +785,7 @@ window.authorizeStockReception = async function() {
         return;
     }
 
-    if (!(await requireInventoryAuth('Autorizar ingreso de mercadería al inventario'))) {
+    if (!(await requireInventoryAuth('Autorizar ingreso de mercadería al inventario', { action: 'bulk', productName: 'Ingreso de mercadería' }))) {
         return;
     }
 

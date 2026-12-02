@@ -386,7 +386,8 @@ async function setupAuthentication() {
 
                 // Show/Hide panels based on role
                 if (currentUserRole === 'cajero') {
-                    const navItemsToHide = ['nav-dashboard', 'nav-inventario', 'nav-clientes', 'nav-proveedores', 'nav-historial', 'nav-reportes', 'nav-caja', 'nav-metricas', 'nav-configuracion'];
+                    // En la nube el cajero ve el Inventario (los cambios piden el código del administrador)
+                    const navItemsToHide = ['nav-dashboard', 'nav-clientes', 'nav-proveedores', 'nav-historial', 'nav-reportes', 'nav-caja', 'nav-metricas', 'nav-configuracion'];
                     navItemsToHide.forEach(id => {
                         const el = document.getElementById(id);
                         if (el && el.parentElement) el.parentElement.style.display = 'none';

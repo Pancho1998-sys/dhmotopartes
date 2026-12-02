@@ -28,8 +28,15 @@ function handleRoute() {
         if (banner) banner.style.display = 'none';
     }
 
-    // Route protection for cajero
-    if (currentUserRole === 'cajero' && targetView !== 'pos' && targetView !== 'catalogo') {
+    // Route protection for cajero (en la nube también puede entrar al Inventario:
+    // ver productos y, con el código del administrador, crear/editar/eliminar)
+    document.body.classList.toggle('role-cajero', currentUserRole === 'cajero');
+    // El costo está oculto para el cajero: que no bloquee el formulario (queda el valor actual, o 0 si es nuevo)
+    const prodCostInput = document.getElementById('prod-cost');
+    if (prodCostInput) prodCostInput.required = currentUserRole !== 'cajero';
+    const cashierCanSeeInventory = typeof isCloudStoreSession === 'function' && isCloudStoreSession();
+    if (currentUserRole === 'cajero' && targetView !== 'pos' && targetView !== 'catalogo' &&
+        !(targetView === 'inventario' && cashierCanSeeInventory)) {
         window.location.hash = '#pos';
         return;
     }

@@ -178,6 +178,13 @@ async function loadSaasStores() {
             return;
         }
 
+        // Estado del código de autorización de cada empresa (nunca se recibe el código)
+        const pinStatus = {};
+        try {
+            const { data: pins, error: pinErr } = await supabaseClient.rpc('saas_get_store_pin_status');
+            if (!pinErr && Array.isArray(pins)) pins.forEach(p => { pinStatus[p.store_id] = p; });
+        } catch (e) { /* SQL 08 sin ejecutar: se muestra sin estado */ }
+
         let rowsHtml = '';
         const escHtml = (t) => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         stores.forEach(s => {
@@ -190,11 +197,24 @@ async function loadSaasStores() {
                         <button class="btn btn-secondary btn-icon-only" onclick="navigator.clipboard.writeText('${s.id}')" title="Copiar ID" style="width: 28px; height: 28px;">
                             <i data-lucide="copy" style="width:12px; height:12px;"></i>
                         </button>
-                        <button class="btn btn-primary btn-outline btn-icon-only" data-store-id="${s.id}" data-store-name="${escHtml(s.name)}"
-                            onclick="saasSetInventoryPin(this.dataset.storeId, this.dataset.storeName)"
-                            title="Configurar Código / PIN de Inventario" style="width: 28px; height: 28px; margin-left: 4px;">
-                            <i data-lucide="key-round" style="width:12px; height:12px;"></i>
-                        </button>
+                        ${(() => {
+                            const ps = pinStatus[s.id];
+                            const has = !!(ps && ps.has_pin);
+                            const locked = ps && ps.locked_until;
+                            const title = has
+                                ? `Código de autorización configurado${ps.pin_updated_at ? ' el ' + new Date(ps.pin_updated_at).toLocaleDateString('es-AR') : ''}${locked ? ' (BLOQUEADO por intentos fallidos)' : ''}. Clic para cambiarlo.`
+                                : 'Sin código de autorización: los cajeros no pueden modificar productos. Clic para configurarlo.';
+                            return `<button class="btn ${has ? 'btn-primary' : 'btn-secondary'} btn-outline btn-icon-only" data-store-id="${s.id}" data-store-name="${escHtml(s.name)}"
+                                onclick="saasSetInventoryPin(this.dataset.storeId, this.dataset.storeName)"
+                                title="${title}" style="width: 28px; height: 28px; margin-left: 4px;${has ? '' : ' opacity: 0.55;'}${locked ? ' border-color: #b91c1c; color: #b91c1c;' : ''}">
+                                <i data-lucide="key-round" style="width:12px; height:12px;"></i>
+                            </button>
+                            <button class="btn btn-secondary btn-outline btn-icon-only" data-store-id="${s.id}" data-store-name="${escHtml(s.name)}"
+                                onclick="saasShowAuthLog(this.dataset.storeId, this.dataset.storeName)"
+                                title="Registro de autorizaciones (quién usó el código y para qué)" style="width: 28px; height: 28px; margin-left: 4px;">
+                                <i data-lucide="history" style="width:12px; height:12px;"></i>
+                            </button>`;
+                        })()}
                         ${(() => {
                             const f = (s.features && typeof s.features === 'object') ? s.features : {};
                             const toggle = (feature, icon, label) => {
@@ -230,29 +250,87 @@ async function loadSaasStores() {
     }
 }
 
-// Configurar Código / PIN de Autorización de Inventario desde la cuenta Bigtech (saas_admin)
+// Código de autorización de cada empresa (solo saas_admin).
+// Se guarda cifrado en el servidor; el administrador de la tienda lo escribe cuando
+// un cajero quiere crear, editar o eliminar productos.
 window.saasSetInventoryPin = async function (storeId, storeName) {
     if (!supabaseInitialized || currentUserRole !== 'saas_admin') {
-        alert('Solo el Administrador SaaS (Bigtech) puede configurar este código.');
+        alert('Solo el Administrador SaaS puede configurar este código.');
         return;
     }
     if (!storeId) return;
 
-    const newPin = prompt(`Ingresa el nuevo Código / Contraseña de Inventario para "${storeName}"\n(Deja vacío para usar "1234" por defecto):`);
+    const newPin = prompt(`Nuevo código de autorización para "${storeName}"\n\nEl administrador de la tienda lo escribe cuando un cajero quiere crear, editar o eliminar productos.\nEntre 4 y 30 caracteres. Dejalo vacío para quitar el código.`);
     if (newPin === null) return;
+    const pin = newPin.trim();
+
+    if (pin === '') {
+        if (!confirm(`¿Quitar el código de "${storeName}"?\n\nSin código, los cajeros NO van a poder crear, editar ni eliminar productos.`)) return;
+    } else {
+        if (pin.length < 4 || pin.length > 30) {
+            alert('El código debe tener entre 4 y 30 caracteres.');
+            return;
+        }
+        const again = prompt(`Repetí el código nuevo para "${storeName}":`);
+        if (again === null) return;
+        if (again.trim() !== pin) {
+            alert('Los códigos no coinciden. No se cambió nada.');
+            return;
+        }
+    }
 
     try {
         const { error } = await supabaseClient.rpc('saas_set_store_inventory_pin', {
             target_store_id: storeId,
-            new_pin: newPin.trim()
+            new_pin: pin
         });
         if (error) throw error;
 
         if (typeof playScanSound === 'function') playScanSound('success');
-        alert(`✅ Código de inventario actualizado para "${storeName}".\n${newPin.trim() ? 'El nuevo código ya está activo.' : 'Se restableció al código por defecto (1234).'}`);
+        alert(pin
+            ? `✅ Código de "${storeName}" actualizado.\nYa está activo: el código anterior dejó de funcionar.`
+            : `Código de "${storeName}" eliminado.`);
+        loadSaasStores();
     } catch (err) {
         console.error('Error updating inventory PIN from SaaS panel:', err);
-        alert(`No se pudo actualizar el código: ${err.message}\n\nAsegúrate de haber ejecutado la función SQL "saas_set_store_inventory_pin" en Supabase.`);
+        alert(`No se pudo actualizar el código: ${err.message}\n\nSi el error menciona una función o una columna, falta ejecutar el SQL 08 en Supabase.`);
+    }
+};
+
+// Registro de autorizaciones de una empresa
+window.saasShowAuthLog = async function (storeId, storeName) {
+    if (!supabaseInitialized || currentUserRole !== 'saas_admin') return;
+    const tbody = document.getElementById('auth-log-table-body');
+    const title = document.getElementById('auth-log-title');
+    if (!tbody) return;
+    if (title) title.textContent = `Registro de autorizaciones — ${storeName}`;
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted" style="padding: 20px;">Cargando...</td></tr>';
+    openModal('modal-auth-log');
+
+    const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const actions = { create: 'Crear producto', edit: 'Editar producto', delete: 'Eliminar producto', bulk: 'Carga masiva (Excel / IA)', pin_change: 'Cambio de código' };
+    try {
+        const { data, error } = await supabaseClient
+            .from('store_auth_log')
+            .select('created_at, user_label, user_role, action, product_name, ok, reason')
+            .eq('store_id', storeId)
+            .order('created_at', { ascending: false })
+            .limit(200);
+        if (error) throw error;
+        if (!data || data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted" style="padding: 20px;">Todavía no hay autorizaciones registradas.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = data.map(r => `
+            <tr>
+                <td style="white-space: nowrap;">${esc(new Date(r.created_at).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }))}</td>
+                <td>${esc(r.user_label)} <span class="small text-muted">(${esc(r.user_role)})</span></td>
+                <td>${esc(actions[r.action] || r.action)}</td>
+                <td>${esc(r.product_name || '—')}</td>
+                <td class="text-center" style="font-weight: 600; color: ${r.ok ? '#059669' : '#b91c1c'};">${r.ok ? '✓ ' : '✗ '}${esc(r.reason || (r.ok ? 'Autorizado' : 'Rechazado'))}</td>
+            </tr>`).join('');
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center text-danger" style="padding: 20px;">No se pudo cargar el registro: ${esc(err.message)}. ¿Está ejecutado el SQL 08?</td></tr>`;
     }
 };
 

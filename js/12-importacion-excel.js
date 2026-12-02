@@ -267,7 +267,7 @@ function showExcelImportPreview() {
 async function confirmExcelImport() {
     if (tempExcelProducts.length === 0) return;
 
-    if (!(await requireInventoryAuth('Importar / actualizar productos desde Excel'))) {
+    if (!(await requireInventoryAuth('Importar / actualizar productos desde Excel', { action: 'bulk', productName: 'Importación de Excel' }))) {
         return;
     }
 
