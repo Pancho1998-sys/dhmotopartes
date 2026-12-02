@@ -135,6 +135,12 @@
                         </a>
                     </li>
                     <li>
+                        <a href="#reportes" class="nav-link" id="nav-reportes">
+                            <i data-lucide="bar-chart-2"></i>
+                            <span>Reportes y Métricas</span>
+                        </a>
+                    </li>
+                    <li>
                         <a href="#caja" class="nav-link" id="nav-caja">
                             <i data-lucide="banknote"></i>
                             <span>Caja y Movimientos</span>
@@ -574,7 +580,7 @@
                                 <i data-lucide="sparkles"></i> Escanear Remito / Factura (IA)
                             </button>
                             <button class="btn btn-primary" id="inventory-add-product-btn">
-                                <i data-lucide="plus-circle"></i> Nuevo Repuesto / Herramienta
+                                <i data-lucide="plus-circle"></i> <span id="inventory-add-product-label">Nuevo Repuesto / Herramienta</span>
                             </button>
                         </div>
                     </div>
@@ -788,6 +794,201 @@
                         </div>
                         <div class="table-footer-pagination" id="history-pagination">
                             <!-- Pagination information -->
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 5.2. REPORTES Y MÉTRICAS VIEW -->
+                <section id="view-reportes" class="app-view">
+                    <!-- Header Bar / Filters -->
+                    <div class="view-header-bar flex-wrap" style="gap: 12px; margin-bottom: 20px; align-items: center; justify-content: space-between;">
+                        <div class="search-filters-row flex-wrap" style="gap: 10px; align-items: center;">
+                            <div class="reports-preset-group flex-align-center" style="gap: 6px;">
+                                <label for="reports-filter-preset" class="small text-muted" style="font-weight: 600;">Período:</label>
+                                <select id="reports-filter-preset" class="filter-select" onchange="onReportsPresetChange(this.value)" aria-label="Seleccionar período predeterminado">
+                                    <option value="today">Hoy</option>
+                                    <option value="yesterday">Ayer</option>
+                                    <option value="last7days" selected>Últimos 7 días</option>
+                                    <option value="thisMonth">Este Mes</option>
+                                    <option value="lastMonth">Mes Anterior</option>
+                                    <option value="thisYear">Año Actual</option>
+                                    <option value="custom">Personalizado</option>
+                                </select>
+                            </div>
+                            <div class="date-filter-group" id="reports-dates-container">
+                                <label for="reports-filter-start" class="small text-muted">Desde:</label>
+                                <input type="date" id="reports-filter-start" class="date-input" onchange="onReportsCustomDateChange()" aria-label="Fecha inicial de reporte">
+                                <label for="reports-filter-end" class="small text-muted">Hasta:</label>
+                                <input type="date" id="reports-filter-end" class="date-input" onchange="onReportsCustomDateChange()" aria-label="Fecha final de reporte">
+                            </div>
+                            <select id="reports-filter-category" class="filter-select" onchange="renderReports()" aria-label="Filtrar por categoría">
+                                <option value="">Todas las categorías</option>
+                            </select>
+                            <button type="button" class="btn btn-secondary" onclick="renderReports()" title="Actualizar datos">
+                                <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i> Actualizar
+                            </button>
+                        </div>
+                        <div class="flex-align-center" style="gap: 10px;">
+                            <button type="button" class="btn btn-primary" id="btn-export-reports-excel" onclick="exportReportsToExcel()" style="background-color: #10b981; border-color: #059669; color: #fff; font-weight: 600;">
+                                <i data-lucide="download" style="width: 15px; height: 15px; margin-right: 6px;"></i> Exportar a Excel (.xlsx)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Metrics Grid (KPIs) -->
+                    <div class="metrics-grid reports-metrics-grid">
+                        <div class="metric-card card-gradient-primary">
+                            <div class="metric-icon">
+                                <i data-lucide="dollar-sign"></i>
+                            </div>
+                            <div class="metric-details">
+                                <span class="metric-label">Facturación Total</span>
+                                <h3 class="metric-value" id="report-metric-sales">$0.00</h3>
+                                <span class="metric-trend text-success" id="report-metric-tx-count"><i data-lucide="trending-up"></i> 0 transacciones</span>
+                            </div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-icon bg-violet">
+                                <i data-lucide="package-check"></i>
+                            </div>
+                            <div class="metric-details">
+                                <span class="metric-label">Costo de Mercadería</span>
+                                <h3 class="metric-value" id="report-metric-cost">$0.00</h3>
+                                <span class="metric-subtext" id="report-metric-items-count">0 unidades vendidas</span>
+                            </div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-icon bg-emerald">
+                                <i data-lucide="coins"></i>
+                            </div>
+                            <div class="metric-details">
+                                <span class="metric-label">Ganancia Bruta</span>
+                                <h3 class="metric-value text-emerald" id="report-metric-profit">$0.00</h3>
+                                <span class="metric-subtext text-emerald" id="report-metric-profit-subtext">Beneficio neto estimado</span>
+                            </div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-icon bg-amber">
+                                <i data-lucide="percent"></i>
+                            </div>
+                            <div class="metric-details">
+                                <span class="metric-label">Margen de Ganancia</span>
+                                <h3 class="metric-value text-amber" id="report-metric-margin">0%</h3>
+                                <span class="metric-subtext" id="report-metric-margin-subtext">Rentabilidad s/ ventas</span>
+                            </div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-icon bg-cyan" style="background-color: rgba(6, 182, 212, 0.15); color: #06b6d4;">
+                                <i data-lucide="receipt"></i>
+                            </div>
+                            <div class="metric-details">
+                                <span class="metric-label">Ticket Promedio</span>
+                                <h3 class="metric-value" id="report-metric-avg-ticket" style="color: #06b6d4;">$0.00</h3>
+                                <span class="metric-subtext">Gasto medio por cliente</span>
+                            </div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-icon bg-pink" style="background-color: rgba(236, 72, 153, 0.15); color: #ec4899;">
+                                <i data-lucide="sparkles"></i>
+                            </div>
+                            <div class="metric-details">
+                                <span class="metric-label">Repuesto Estrella</span>
+                                <h3 class="metric-value" id="report-metric-top-product" style="font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px;" title="-">-</h3>
+                                <span class="metric-subtext" id="report-metric-top-product-sub">- unidades</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Navigation Sub-Tabs -->
+                    <div class="caja-view-tabs flex-align-center" style="gap: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">
+                        <button class="btn btn-secondary btn-sm active-tab" id="reports-tab-top-btn" onclick="switchReportsTab('top')">
+                            <i data-lucide="award" style="width:14px; height:14px; margin-right:4px;"></i> Top Repuestos Más Vendidos
+                        </button>
+                        <button class="btn btn-secondary btn-sm" id="reports-tab-categories-btn" onclick="switchReportsTab('categories')">
+                            <i data-lucide="pie-chart" style="width:14px; height:14px; margin-right:4px;"></i> Rentabilidad por Categoría
+                        </button>
+                        <button class="btn btn-secondary btn-sm" id="reports-tab-payments-btn" onclick="switchReportsTab('payments')">
+                            <i data-lucide="credit-card" style="width:14px; height:14px; margin-right:4px;"></i> Ventas por Método de Pago
+                        </button>
+                    </div>
+
+                    <!-- TAB 1: Top Repuestos Más Vendidos -->
+                    <div class="data-table-card" id="reports-tab-top-card">
+                        <div class="table-header-toolbar flex-between" style="padding: 12px 16px; border-bottom: 1px solid var(--border-color); flex-wrap: wrap; gap: 10px;">
+                            <div class="search-box" style="max-width: 380px;">
+                                <i data-lucide="search" class="search-icon"></i>
+                                <input type="text" id="reports-search-products" placeholder="Filtrar por SKU o nombre..." oninput="filterReportsTopTable()" aria-label="Buscar producto en reporte">
+                            </div>
+                            <div class="flex-align-center" style="gap: 8px;">
+                                <span class="small text-muted" id="reports-top-showing-count">Cargando productos...</span>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="data-table" id="reports-top-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 50px;" class="text-center">#</th>
+                                        <th>SKU</th>
+                                        <th>Repuesto / Artículo</th>
+                                        <th>Categoría</th>
+                                        <th class="text-center">Unidades</th>
+                                        <th class="text-right">Total Facturado</th>
+                                        <th class="text-right">Ganancia Est.</th>
+                                        <th class="text-center">Margen %</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reports-top-table-body">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: Rentabilidad por Categoría -->
+                    <div class="data-table-card" id="reports-tab-categories-card" style="display: none;">
+                        <div class="table-header-toolbar" style="padding: 12px 16px; border-bottom: 1px solid var(--border-color);">
+                            <h4 style="margin: 0; font-size: 15px; font-weight: 700;">Desempeño y Margen de Rentabilidad por Categoría</h4>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="data-table" id="reports-categories-table">
+                                <thead>
+                                    <tr>
+                                        <th>Categoría</th>
+                                        <th class="text-center">Unidades Vendidas</th>
+                                        <th class="text-right">Facturación</th>
+                                        <th class="text-right">Costo Total</th>
+                                        <th class="text-right">Ganancia Neta</th>
+                                        <th class="text-center">Margen Prom.</th>
+                                        <th style="width: 220px;">% Participación Ventas</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reports-categories-table-body">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- TAB 3: Desglose por Método de Pago -->
+                    <div class="data-table-card" id="reports-tab-payments-card" style="display: none;">
+                        <div class="table-header-toolbar" style="padding: 12px 16px; border-bottom: 1px solid var(--border-color);">
+                            <h4 style="margin: 0; font-size: 15px; font-weight: 700;">Recaudación según Canal y Medio de Cobro</h4>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="data-table" id="reports-payments-table">
+                                <thead>
+                                    <tr>
+                                        <th>Método de Pago</th>
+                                        <th class="text-center">Cant. Ventas</th>
+                                        <th class="text-right">Total Cobrado</th>
+                                        <th class="text-right">Ticket Promedio</th>
+                                        <th style="width: 240px;">% de la Facturación</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reports-payments-table-body">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
                         </div>
                     </div>
                 </section>
@@ -1345,6 +1546,11 @@
                                             <label for="set-store-tax">Tasa Impuesto (%)</label>
                                             <input type="number" id="set-store-tax" required min="0" max="100" step="0.5" value="15">
                                         </div>
+                                    </div>
+                                    <div class="form-group" id="set-inventory-pin-group" style="display: none;">
+                                        <label for="set-store-inventory-pin">Código / Contraseña de Autorización de Inventario</label>
+                                        <input type="password" id="set-store-inventory-pin" placeholder="Por defecto: 1234" autocomplete="new-password">
+                                        <span class="small text-muted">Se solicitará para cargar, modificar o eliminar productos en HD Racing (por defecto: <code>1234</code>).</span>
                                     </div>
                                     <button type="submit" class="btn btn-primary w-full">
                                         <i data-lucide="save"></i> Guardar Cambios
@@ -3217,6 +3423,32 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary" data-close-modal="modal-pos-shortcuts">Entendido [Esc]</button>
             </div>
+        </div>
+    </div>
+
+    <!-- MODAL: AUTORIZACIÓN DE INVENTARIO (SOLO HD RACING) -->
+    <div class="modal-backdrop" id="modal-inventory-auth">
+        <div class="modal-box modal-small">
+            <div class="modal-header">
+                <h3 class="modal-title"><i data-lucide="shield-check" class="icon-inline text-primary"></i> Autorización Requerida</h3>
+                <button type="button" class="btn-icon" id="inventory-auth-close-btn" aria-label="Cerrar"><i data-lucide="x"></i></button>
+            </div>
+            <form id="inventory-auth-form">
+                <div class="modal-body">
+                    <p class="small text-muted" id="inventory-auth-action-label" style="margin-bottom: 12px;">
+                        Esta acción modificará el inventario.
+                    </p>
+                    <div class="form-group">
+                        <label for="inventory-auth-pin-input">Código / Contraseña de Autorización *</label>
+                        <input type="password" id="inventory-auth-pin-input" required placeholder="Ingrese el código autorizado" autocomplete="current-password">
+                        <span class="small text-danger" id="inventory-auth-error" style="display: none; margin-top: 6px; font-weight: 600;">Código incorrecto. Intente nuevamente.</span>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="inventory-auth-cancel-btn">Cancelar</button>
+                    <button type="submit" class="btn btn-primary"><i data-lucide="check"></i> Autorizar</button>
+                </div>
+            </form>
         </div>
     </div>
 

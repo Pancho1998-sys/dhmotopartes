@@ -73,9 +73,10 @@ while ($attempt -lt $maxAttempts -and -not $success) {
         $salesCount = if ($stateObj.sales) { @($stateObj.sales).Count } else { 0 }
         $custCount = if ($stateObj.customers) { @($stateObj.customers).Count } else { 0 }
 
-        if ($prodCount -eq 0 -and $salesCount -eq 0 -and $custCount -eq 0) {
-            Write-BackupLog "OMITIDO: El estado remoto estaba vacío (0 productos, 0 ventas, 0 clientes). No se sobrescribió el respaldo."
-            Write-Warning "Estado remoto vacío; backup omitido por seguridad."
+        $isTestPayload = ($prodCount -eq 1 -and $stateObj.products[0].id -eq "prod-test-1") -or ($null -eq $stateObj.products -and $null -ne $stateObj.data)
+        if ($isTestPayload -or ($prodCount -eq 0 -and $salesCount -eq 0 -and $custCount -eq 0)) {
+            Write-BackupLog "OMITIDO: El estado remoto estaba vacío o contenía datos de prueba (productos=$prodCount, ventas=$salesCount, clientes=$custCount). No se sobrescribió el respaldo."
+            Write-Warning "Estado remoto vacío o de prueba; backup omitido por seguridad."
             exit 2
         }
 

@@ -472,8 +472,6 @@ h1, h2, h3, h4, h5, h6 {
 .app-header {
     height: var(--header-height);
     background-color: var(--bg-header);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--border-color);
     display: flex;
     justify-content: space-between;
@@ -863,8 +861,6 @@ textarea:focus {
 
 .metric-card {
     background-color: var(--bg-card);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
     padding: 20px;
@@ -983,8 +979,6 @@ textarea:focus {
 
 .dashboard-panel {
     background-color: var(--bg-card);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-md), var(--card-highlight);
@@ -1749,8 +1743,7 @@ textarea:focus {
     z-index: 200;
     opacity: 0;
     pointer-events: none;
-    backdrop-filter: blur(4px);
-    transition: opacity 0.25s ease;
+    transition: opacity 0.15s ease;
 }
 
 .modal-backdrop.active {
@@ -2448,7 +2441,7 @@ textarea:focus {
 
 /* Dynamic Card Transitions */
 .metric-card, .dashboard-panel, .prod-card, .data-table-card, .data-op-card, .login-card {
-    transition: transform 0.2s ease, border-color 0.2s ease, background 0.3s ease, backdrop-filter 0.3s ease, box-shadow 0.2s ease !important;
+    transition: transform 0.15s ease, border-color 0.15s ease !important;
 }
 
 /* Drag and Drop Zone styling for uploads */
@@ -3189,6 +3182,41 @@ body.catalog-fullscreen .content-container {
 }
 
 /* ==========================================================================
+   Reports & Metrics Module Styles
+   ========================================================================== */
+.reports-metrics-grid > div:nth-child(1) {
+    --card-accent: var(--primary);
+    --card-accent-rgb: var(--primary-rgb);
+}
+.reports-metrics-grid > div:nth-child(2) {
+    --card-accent: #8b5cf6;
+    --card-accent-rgb: 139, 92, 246;
+}
+.reports-metrics-grid > div:nth-child(3) {
+    --card-accent: #10b981;
+    --card-accent-rgb: 16, 185, 129;
+}
+.reports-metrics-grid > div:nth-child(4) {
+    --card-accent: #f59e0b;
+    --card-accent-rgb: 245, 158, 11;
+}
+.reports-metrics-grid > div:nth-child(5) {
+    --card-accent: #06b6d4;
+    --card-accent-rgb: 6, 182, 212;
+}
+.reports-metrics-grid > div:nth-child(6) {
+    --card-accent: #ec4899;
+    --card-accent-rgb: 236, 72, 153;
+}
+
+#reports-dates-container {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* ==========================================================================
    POS Keyboard Shortcuts & Smart Search Highlight
    ========================================================================== */
 .prod-card.keyboard-selected {
@@ -3303,6 +3331,25 @@ body.catalog-fullscreen .content-container {
     flex-wrap: wrap;
 }
 
+#view-reportes .table-responsive {
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+#view-reportes .table-header-toolbar {
+    background: var(--bg-card);
+}
+
+@media (max-width: 768px) {
+    #view-reportes .view-header-bar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    #btn-export-reports-excel {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
 .pos-quick-calc-actions {
     display: flex;
     align-items: center;
@@ -3327,6 +3374,3 @@ body.catalog-fullscreen .content-container {
     border-color: var(--primary);
     color: var(--primary);
 }
-
-
-
