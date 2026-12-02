@@ -245,3 +245,50 @@ BEGIN
   );
 END;
 $$;
+
+-- ==============================================================================
+-- RPC: Configurar Código / PIN de Autorización de Inventario desde Bigtech (saas_admin)
+-- ==============================================================================
+CREATE OR REPLACE FUNCTION public.saas_set_store_inventory_pin(target_store_id uuid, new_pin text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  current_state jsonb;
+  next_version int;
+BEGIN
+  IF public.get_my_role() <> 'saas_admin' THEN
+    RAISE EXCEPTION 'Acceso denegado: solo saas_admin puede configurar el PIN de inventario.';
+  END IF;
+
+  SELECT state INTO current_state
+  FROM public.store_states
+  WHERE store_id = target_store_id;
+
+  IF current_state IS NULL THEN
+    current_state := jsonb_build_object(
+      'version', 1,
+      'settings', jsonb_build_object('inventoryAuthPin', COALESCE(BTRIM(new_pin), ''))
+    );
+    INSERT INTO public.store_states (store_id, state, updated_at)
+    VALUES (target_store_id, current_state, now())
+    ON CONFLICT (store_id) DO UPDATE
+      SET state = EXCLUDED.state,
+          updated_at = now();
+  ELSE
+    next_version := COALESCE((current_state->>'version')::int, 0) + 1;
+    current_state := jsonb_set(
+      jsonb_set(current_state, '{settings,inventoryAuthPin}', to_jsonb(COALESCE(BTRIM(new_pin), '')), true),
+      '{version}',
+      to_jsonb(next_version),
+      true
+    );
+    UPDATE public.store_states
+    SET state = current_state,
+        updated_at = now()
+    WHERE store_id = target_store_id;
+  END IF;
+END;
+$$;

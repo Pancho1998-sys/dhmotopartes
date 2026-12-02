@@ -10079,6 +10079,11 @@ async function loadSaasStores() {
                         <button class="btn btn-secondary btn-icon-only" onclick="navigator.clipboard.writeText('${s.id}')" title="Copiar ID" style="width: 28px; height: 28px;">
                             <i data-lucide="copy" style="width:12px; height:12px;"></i>
                         </button>
+                        <button class="btn btn-primary btn-outline btn-icon-only" data-store-id="${s.id}" data-store-name="${escHtml(s.name)}"
+                            onclick="saasSetInventoryPin(this.dataset.storeId, this.dataset.storeName)"
+                            title="Configurar Código / PIN de Inventario" style="width: 28px; height: 28px; margin-left: 4px;">
+                            <i data-lucide="key-round" style="width:12px; height:12px;"></i>
+                        </button>
                         <button class="btn btn-danger btn-outline btn-icon-only" data-store-id="${s.id}" data-store-name="${escHtml(s.name)}"
                             onclick="saasResetStore(this.dataset.storeId, this.dataset.storeName)"
                             title="Limpieza Total: borra productos, ventas y clientes de esta empresa" style="width: 28px; height: 28px; margin-left: 4px;">
@@ -10101,6 +10106,32 @@ async function loadSaasStores() {
         `;
     }
 }
+
+// Configurar Código / PIN de Autorización de Inventario desde la cuenta Bigtech (saas_admin)
+window.saasSetInventoryPin = async function (storeId, storeName) {
+    if (!supabaseInitialized || currentUserRole !== 'saas_admin') {
+        alert('Solo el Administrador SaaS (Bigtech) puede configurar este código.');
+        return;
+    }
+    if (!storeId) return;
+
+    const newPin = prompt(`Ingresa el nuevo Código / Contraseña de Inventario para "${storeName}"\n(Deja vacío para usar "1234" por defecto):`);
+    if (newPin === null) return;
+
+    try {
+        const { error } = await supabaseClient.rpc('saas_set_store_inventory_pin', {
+            target_store_id: storeId,
+            new_pin: newPin.trim()
+        });
+        if (error) throw error;
+
+        if (typeof playScanSound === 'function') playScanSound('success');
+        alert(`✅ Código de inventario actualizado para "${storeName}".\n${newPin.trim() ? 'El nuevo código ya está activo.' : 'Se restableció al código por defecto (1234).'}`);
+    } catch (err) {
+        console.error('Error updating inventory PIN from SaaS panel:', err);
+        alert(`No se pudo actualizar el código: ${err.message}\n\nAsegúrate de haber ejecutado la función SQL "saas_set_store_inventory_pin" en Supabase.`);
+    }
+};
 
 // Limpieza Total de una empresa: solo Administrador SaaS.
 // La función saas_reset_store vuelve a verificar el rango en Supabase y guarda
