@@ -931,6 +931,24 @@ function isNetworkOfflineError(error) {
         error.status === 0;
 }
 
+// Perfil del usuario + funciones activadas de su tienda (stores.features).
+// Si la columna features todavía no existe (SQL 07 sin ejecutar), usa la consulta anterior.
+async function fetchUserProfileWithFeatures(userId) {
+    const res = await supabaseClient
+        .from('user_profiles')
+        .select('first_name, last_name, dni, role, store_id, stores (name, features)')
+        .eq('id', userId)
+        .single();
+    if (res.error && /features/i.test(String(res.error.message || '') + String(res.error.details || ''))) {
+        return supabaseClient
+            .from('user_profiles')
+            .select('first_name, last_name, dni, role, store_id, stores (name)')
+            .eq('id', userId)
+            .single();
+    }
+    return res;
+}
+
 // Setup Supabase Auth & Login UI flow
 async function setupAuthentication() {
     const loginOverlay = document.getElementById('login-overlay');
@@ -1114,11 +1132,7 @@ async function setupAuthentication() {
             console.log("Usuario autenticado en Supabase:", user.email);
             try {
                 // Fetch profile and check role
-                let { data: profile, error } = await supabaseClient
-                    .from('user_profiles')
-                    .select('first_name, last_name, dni, role, store_id, stores (name)')
-                    .eq('id', user.id)
-                    .single();
+                let { data: profile, error } = await fetchUserProfileWithFeatures(user.id);
  
                 if (error || !profile) {
                     console.error("Error al obtener perfil, verificando respaldo local...", error);
@@ -1136,11 +1150,7 @@ async function setupAuthentication() {
                     
                     if (!profile) {
                         await new Promise(r => setTimeout(r, 800));
-                        const { data: retryProfile } = await supabaseClient
-                            .from('user_profiles')
-                            .select('first_name, last_name, dni, role, store_id, stores (name)')
-                            .eq('id', user.id)
-                            .single();
+                        const { data: retryProfile } = await fetchUserProfileWithFeatures(user.id);
                         if (!retryProfile) {
                             // Check cache one more time
                             const cached = localStorage.getItem('dhmotopartes_cached_profile');
@@ -1366,7 +1376,11 @@ function syncSettingsInputs() {
         if (currEl) currEl.value = state.settings.currency || "";
         if (taxEl) taxEl.value = state.settings.storeTax || 0;
         const geminiKeyEl = document.getElementById('set-gemini-api-key');
-        if (geminiKeyEl) geminiKeyEl.value = state.settings.geminiApiKey || "";
+        if (geminiKeyEl) {
+            // En la nube la clave vive en el servidor: nunca se muestra ni se guarda en la configuración
+            geminiKeyEl.value = isCloudStoreSession() ? '' : (state.settings.geminiApiKey || '');
+            if (isCloudStoreSession()) refreshGeminiKeyStatus();
+        }
         const invPinEl = document.getElementById('set-store-inventory-pin');
         if (invPinEl) invPinEl.value = state.settings.inventoryAuthPin || "";
 
@@ -6592,7 +6606,15 @@ function saveSettings(e) {
     const storeHolder = document.getElementById('set-store-holder') ? document.getElementById('set-store-holder').value.trim() : 'DANIEL OSCAR HIDALGO';
     const currency = document.getElementById('set-store-currency').value.trim();
     const storeTax = parseFloat(document.getElementById('set-store-tax').value) || 0;
-    const geminiApiKey = document.getElementById('set-gemini-api-key') ? document.getElementById('set-gemini-api-key').value.trim() : (state.settings.geminiApiKey || '');
+    const geminiInputValue = document.getElementById('set-gemini-api-key') ? document.getElementById('set-gemini-api-key').value.trim() : (state.settings.geminiApiKey || '');
+    // En la nube la clave se guarda en el servidor (store_secrets), no en la configuración compartida
+    const geminiApiKey = isCloudStoreSession() ? '' : geminiInputValue;
+    if (isCloudStoreSession() && geminiInputValue) {
+        saveGeminiKeyToServer(geminiInputValue).then(ok => {
+            const el = document.getElementById('set-gemini-api-key');
+            if (el && ok) el.value = '';
+        });
+    }
     const invPinInput = document.getElementById('set-store-inventory-pin');
     const inventoryAuthPin = invPinInput ? invPinInput.value.trim() : (state.settings.inventoryAuthPin || '');
 
@@ -9332,8 +9354,9 @@ function openReceptionAiModal() {
     // Populate quick API key if available
     const keyInput = document.getElementById('reception-quick-api-key');
     const keyStatusText = document.getElementById('reception-ai-key-status-text');
-    const currentKey = (state.settings && state.settings.geminiApiKey) || '';
+    const currentKey = isCloudStoreSession() ? '' : ((state.settings && state.settings.geminiApiKey) || '');
     if (keyInput) keyInput.value = currentKey;
+    if (isCloudStoreSession()) refreshGeminiKeyStatus();
     if (keyStatusText) {
         if (currentKey) {
             keyStatusText.innerHTML = '<span style="color: var(--success); font-weight: 600;">✓ Clave Gemini configurada y activa</span>';
@@ -9431,6 +9454,12 @@ function initReceptionAiListeners() {
     if (btnSaveKey) {
         btnSaveKey.addEventListener('click', () => {
             const val = (document.getElementById('reception-quick-api-key').value || '').trim();
+            if (isCloudStoreSession()) {
+                saveGeminiKeyToServer(val).then(ok => {
+                    if (ok) document.getElementById('reception-quick-api-key').value = '';
+                });
+                return;
+            }
             if (!state.settings) state.settings = {};
             state.settings.geminiApiKey = val;
             const setGen = document.getElementById('set-gemini-api-key');
@@ -9472,6 +9501,15 @@ function initReceptionAiListeners() {
             }
 
             let apiKey = (state.settings && state.settings.geminiApiKey) || (document.getElementById('reception-quick-api-key') ? document.getElementById('reception-quick-api-key').value.trim() : '');
+            if (isCloudStoreSession()) {
+                // La clave la pone el servidor; si escribieron una nueva en el campo rápido, guardarla primero
+                if (apiKey) {
+                    await saveGeminiKeyToServer(apiKey);
+                    const qkCloud = document.getElementById('reception-quick-api-key');
+                    if (qkCloud) qkCloud.value = '';
+                }
+                apiKey = '__server__';
+            }
             if (!apiKey) {
                 const wantsDemo = confirm("No tienes configurada una clave de Gemini API.\n\n¿Deseas probar con el 'Remito de Demostración' para ver el funcionamiento de la Carga Prevista?");
                 if (wantsDemo) {
@@ -9487,14 +9525,16 @@ function initReceptionAiListeners() {
                 }
             }
 
-            // Guardar y persistir la clave activa
-            if (!state.settings) state.settings = {};
-            state.settings.geminiApiKey = apiKey;
-            const setGen = document.getElementById('set-gemini-api-key');
-            if (setGen) setGen.value = apiKey;
-            const qk = document.getElementById('reception-quick-api-key');
-            if (qk) qk.value = apiKey;
-            saveDatabase();
+            // Guardar y persistir la clave activa (solo en Modo Local; en la nube vive en el servidor)
+            if (!isCloudStoreSession()) {
+                if (!state.settings) state.settings = {};
+                state.settings.geminiApiKey = apiKey;
+                const setGen = document.getElementById('set-gemini-api-key');
+                if (setGen) setGen.value = apiKey;
+                const qk = document.getElementById('reception-quick-api-key');
+                if (qk) qk.value = apiKey;
+                saveDatabase();
+            }
 
             const loading = document.getElementById('reception-loading-container');
             const card = document.getElementById('reception-file-preview-card');
@@ -9607,6 +9647,55 @@ function handleReceptionFileSelected(file) {
     reader.readAsDataURL(file);
 }
 
+/* ==========================================================================
+   CLAVE DE GEMINI EN EL SERVIDOR (modo nube)
+   La clave se guarda en public.store_secrets mediante set_store_gemini_key y
+   solo la usa la Edge Function "gemini-extract". En Modo Local sigue en esta PC.
+   ========================================================================== */
+function isCloudStoreSession() {
+    return !isLocalOfflineMode && !!supabaseInitialized && !!supabaseClient && !!myStoreId;
+}
+
+async function refreshGeminiKeyStatus() {
+    if (!isCloudStoreSession()) return null;
+    let hasKey = null;
+    try {
+        const { data, error } = await supabaseClient.rpc('store_has_gemini_key');
+        if (!error) hasKey = !!data;
+    } catch (e) { /* sin conexión o SQL 07 sin ejecutar */ }
+
+    const settingsInput = document.getElementById('set-gemini-api-key');
+    if (settingsInput) {
+        settingsInput.placeholder = hasKey
+            ? '✓ Clave guardada en el servidor (escribí una nueva para reemplazarla)'
+            : 'AIzaSy... (se guarda solo en el servidor)';
+    }
+    const quickInput = document.getElementById('reception-quick-api-key');
+    if (quickInput) quickInput.placeholder = hasKey ? '✓ Guardada en el servidor' : 'API Key de Gemini...';
+    const statusText = document.getElementById('reception-ai-key-status-text');
+    if (statusText && hasKey !== null) {
+        statusText.innerHTML = hasKey
+            ? '<span style="color: var(--success); font-weight: 600;">✓ Clave Gemini configurada (guardada en el servidor)</span>'
+            : '<span style="color: var(--warning); font-weight: 600;">⚠ Sin clave API configurada (o usa el botón "Probar con Remito Demo")</span>';
+    }
+    return hasKey;
+}
+
+async function saveGeminiKeyToServer(newKey) {
+    try {
+        const { error } = await supabaseClient.rpc('set_store_gemini_key', { new_key: newKey || '' });
+        if (error) throw error;
+        await refreshGeminiKeyStatus();
+        playScanSound('success');
+        return true;
+    } catch (err) {
+        console.error('No se pudo guardar la clave de Gemini en el servidor:', err);
+        alert('No se pudo guardar la clave de Gemini en el servidor: ' + (err.message || err) +
+            '\n\nSolo el administrador de la tienda puede cambiarla. Si el error persiste, verificá que se haya ejecutado supabase/sql/07_seguridad_y_funciones.sql.');
+        return false;
+    }
+}
+
 async function callGeminiReceiptExtractor(dataUrl, mimeType, apiKey) {
     const rawBase64 = dataUrl.split(',')[1] || dataUrl;
     const cleanMime = mimeType || 'image/jpeg';
@@ -9666,12 +9755,33 @@ Reglas obligatorias:
     ];
     let lastError = null;
 
+    if (isCloudStoreSession()) {
+        // La clave nunca llega al navegador: la Edge Function la lee del servidor
+        const { data, error } = await supabaseClient.functions.invoke('gemini-extract', {
+            body: { models, request: body }
+        });
+        if (error) {
+            let detail = error.message || String(error);
+            try {
+                const ctx = error.context && typeof error.context.json === 'function' ? await error.context.json() : null;
+                if (ctx && ctx.error === 'SIN_CLAVE') detail = 'SIN_CLAVE';
+                else if (ctx && (ctx.message || ctx.error)) detail = ctx.message || ctx.error;
+            } catch (e) { /* respuesta sin JSON */ }
+            if (detail === 'SIN_CLAVE') {
+                throw new Error('La tienda no tiene cargada la clave de Gemini. Cargala en Configuración → Inteligencia Artificial (se guarda solo en el servidor).');
+            }
+            throw new Error('Carga con IA: ' + detail);
+        }
+        if (!data || !data.text) throw new Error('Respuesta vacía del servicio de IA.');
+        return JSON.parse(String(data.text).trim());
+    }
+
     for (const model of models) {
         try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
             const response = await fetch(url, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
                 body: JSON.stringify(body)
             });
 
@@ -10326,6 +10436,18 @@ async function loadSaasStores() {
                             title="Configurar Código / PIN de Inventario" style="width: 28px; height: 28px; margin-left: 4px;">
                             <i data-lucide="key-round" style="width:12px; height:12px;"></i>
                         </button>
+                        ${(() => {
+                            const f = (s.features && typeof s.features === 'object') ? s.features : {};
+                            const toggle = (feature, icon, label) => {
+                                const on = !!f[feature];
+                                return `<button class="btn ${on ? 'btn-primary' : 'btn-secondary btn-outline'} btn-icon-only" data-store-id="${s.id}" data-store-name="${escHtml(s.name)}"
+                                    onclick="saasToggleStoreFeature(this.dataset.storeId, this.dataset.storeName, '${feature}', ${on ? 'false' : 'true'})"
+                                    title="${label}: ${on ? 'ACTIVADO (clic para desactivar)' : 'desactivado (clic para activar)'}" style="width: 28px; height: 28px; margin-left: 4px;${on ? '' : ' opacity: 0.55;'}">
+                                    <i data-lucide="${icon}" style="width:12px; height:12px;"></i>
+                                </button>`;
+                            };
+                            return toggle('variants', 'shirt', 'Talles y colores') + toggle('inventoryPin', 'lock', 'Exigir código para modificar inventario');
+                        })()}
                         <button class="btn btn-danger btn-outline btn-icon-only" data-store-id="${s.id}" data-store-name="${escHtml(s.name)}"
                             onclick="saasResetStore(this.dataset.storeId, this.dataset.storeName)"
                             title="Limpieza Total: borra productos, ventas y clientes de esta empresa" style="width: 28px; height: 28px; margin-left: 4px;">
@@ -10372,6 +10494,27 @@ window.saasSetInventoryPin = async function (storeId, storeName) {
     } catch (err) {
         console.error('Error updating inventory PIN from SaaS panel:', err);
         alert(`No se pudo actualizar el código: ${err.message}\n\nAsegúrate de haber ejecutado la función SQL "saas_set_store_inventory_pin" en Supabase.`);
+    }
+};
+
+// Activar / desactivar funciones de una empresa (talles/colores, código de inventario)
+window.saasToggleStoreFeature = async function (storeId, storeName, feature, enable) {
+    if (!supabaseInitialized || currentUserRole !== 'saas_admin') return;
+    const labels = { variants: 'Talles y colores', inventoryPin: 'Código para modificar inventario' };
+    const label = labels[feature] || feature;
+    if (!confirm(`¿${enable ? 'Activar' : 'Desactivar'} "${label}" para "${storeName}"?\n\nLos usuarios de esa empresa lo verán la próxima vez que inicien sesión o recarguen.`)) return;
+    try {
+        const { error } = await supabaseClient.rpc('saas_set_store_feature', {
+            target_store_id: storeId,
+            feature,
+            enabled: !!enable
+        });
+        if (error) throw error;
+        playScanSound('success');
+        loadSaasStores();
+    } catch (err) {
+        console.error('Error al cambiar función de tienda:', err);
+        alert(`No se pudo cambiar "${label}": ${err.message || err}\n\nAsegúrate de haber ejecutado supabase/sql/07_seguridad_y_funciones.sql en Supabase.`);
     }
 };
 
@@ -10778,7 +10921,18 @@ let tempComboComponents = [];
    ========================================================================== */
 let tempProductVariants = [];
 
-function isVariantsFeatureAllowedForStore() {
+/**
+ * Funciones activadas para la tienda desde el Panel SaaS (columna stores.features).
+ * Devuelve null si todavía no se conocen (SQL 07 sin ejecutar o sin perfil).
+ */
+function getStoreFeatures() {
+    const f = (typeof currentUserProfile !== 'undefined' && currentUserProfile && currentUserProfile.stores)
+        ? currentUserProfile.stores.features : null;
+    return (f && typeof f === 'object') ? f : null;
+}
+
+// Respaldo mientras no exista la configuración por tienda: se decidía por el nombre "HD Racing"
+function storeNameLooksLikeHdRacing() {
     const storeName = (
         (typeof state !== 'undefined' && state && state.settings && state.settings.storeName) ||
         (typeof currentUserProfile !== 'undefined' && currentUserProfile && currentUserProfile.stores && currentUserProfile.stores.name) ||
@@ -10787,27 +10941,41 @@ function isVariantsFeatureAllowedForStore() {
     return storeName.includes('hd racing') || storeName.includes('hdracing');
 }
 
+// Talles / colores (stock por combinación)
+function isVariantsFeatureAllowedForStore() {
+    const f = getStoreFeatures();
+    if (f && Object.prototype.hasOwnProperty.call(f, 'variants')) return !!f.variants;
+    return storeNameLooksLikeHdRacing();
+}
+
+// Código de autorización para modificar el inventario
+function isInventoryPinRequiredForStore() {
+    const f = getStoreFeatures();
+    if (f && Object.prototype.hasOwnProperty.call(f, 'inventoryPin')) return !!f.inventoryPin;
+    return storeNameLooksLikeHdRacing();
+}
+
 function syncVariantsSectionVisibility() {
-    const isHdRacing = isVariantsFeatureAllowedForStore();
+    const variantsOn = isVariantsFeatureAllowedForStore();
     const section = document.getElementById('variants-section');
     if (section) {
-        section.style.display = isHdRacing ? '' : 'none';
+        section.style.display = variantsOn ? '' : 'none';
     }
     const addBtnLabel = document.getElementById('inventory-add-product-label');
     if (addBtnLabel) {
-        addBtnLabel.textContent = isHdRacing ? 'Nuevo Producto' : 'Nuevo Repuesto / Herramienta';
+        addBtnLabel.textContent = variantsOn ? 'Nuevo Producto' : 'Nuevo Repuesto / Herramienta';
     }
     const pinGroup = document.getElementById('set-inventory-pin-group');
     if (pinGroup) {
-        pinGroup.style.display = isHdRacing ? '' : 'none';
+        pinGroup.style.display = isInventoryPinRequiredForStore() ? '' : 'none';
     }
 }
 
 /**
- * Prompt for inventory authorization code/password (only enforced in HD Racing).
+ * Pide el código de autorización de inventario (solo en tiendas con esa función activada).
  */
 function requireInventoryAuth(actionLabel = 'modificar el inventario') {
-    if (!isVariantsFeatureAllowedForStore()) {
+    if (!isInventoryPinRequiredForStore()) {
         return Promise.resolve(true);
     }
 
