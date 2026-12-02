@@ -472,8 +472,6 @@ h1, h2, h3, h4, h5, h6 {
 .app-header {
     height: var(--header-height);
     background-color: var(--bg-header);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--border-color);
     display: flex;
     justify-content: space-between;
@@ -863,8 +861,6 @@ textarea:focus {
 
 .metric-card {
     background-color: var(--bg-card);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
     padding: 20px;
@@ -983,8 +979,6 @@ textarea:focus {
 
 .dashboard-panel {
     background-color: var(--bg-card);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-md), var(--card-highlight);
@@ -1749,8 +1743,7 @@ textarea:focus {
     z-index: 200;
     opacity: 0;
     pointer-events: none;
-    backdrop-filter: blur(4px);
-    transition: opacity 0.25s ease;
+    transition: opacity 0.15s ease;
 }
 
 .modal-backdrop.active {
@@ -2448,7 +2441,7 @@ textarea:focus {
 
 /* Dynamic Card Transitions */
 .metric-card, .dashboard-panel, .prod-card, .data-table-card, .data-op-card, .login-card {
-    transition: transform 0.2s ease, border-color 0.2s ease, background 0.3s ease, backdrop-filter 0.3s ease, box-shadow 0.2s ease !important;
+    transition: transform 0.15s ease, border-color 0.15s ease !important;
 }
 
 /* Drag and Drop Zone styling for uploads */

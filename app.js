@@ -2,6 +2,31 @@
    DHMotopartes - Core Logic & State Management
    ========================================================================== */
 
+// Performance: Coalesce lucide.createIcons() calls into a single animation frame
+// and skip scanning the DOM when no un-rendered <i data-lucide> elements exist.
+if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
+    const _origCreateIcons = window.lucide.createIcons.bind(window.lucide);
+    let _lucideScheduled = false;
+    window.lucide.createIcons = function(opts) {
+        if (opts) {
+            return _origCreateIcons(opts);
+        }
+        if (_lucideScheduled) return;
+        _lucideScheduled = true;
+        const run = () => {
+            _lucideScheduled = false;
+            if (document.querySelector('i[data-lucide]')) {
+                _origCreateIcons();
+            }
+        };
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(run);
+        } else {
+            setTimeout(run, 16);
+        }
+    };
+}
+
 // App State Definition
 const DEFAULT_STATE = {
     products: [],
@@ -152,10 +177,28 @@ function normalizeSearchText(text) {
 function getProductMatchScore(product, normalizedQuery, tokens, stockSource = null) {
     if (!tokens || tokens.length === 0) return 0;
 
-    const sku = normalizeSearchText(product.sku);
-    const name = normalizeSearchText(product.name);
-    const category = normalizeSearchText(product.category);
-    const haystack = `${sku} ${name} ${category}`.trim();
+    const cacheKey = `${product.sku || ''}|${product.name || ''}|${product.category || ''}`;
+    let cached = product._searchNorm;
+    if (!cached || cached.key !== cacheKey) {
+        const sku = normalizeSearchText(product.sku);
+        const name = normalizeSearchText(product.name);
+        const category = normalizeSearchText(product.category);
+        cached = {
+            key: cacheKey,
+            sku,
+            name,
+            category,
+            haystack: `${sku} ${name} ${category}`.trim()
+        };
+        Object.defineProperty(product, '_searchNorm', {
+            value: cached,
+            writable: true,
+            configurable: true,
+            enumerable: false
+        });
+    }
+
+    const { sku, name, haystack } = cached;
 
     if (!tokens.every(t => haystack.includes(t))) {
         return -1;
@@ -2114,7 +2157,7 @@ function setupEventListeners() {
     // POS Search & Clear Inputs
     const posSearchInput = document.getElementById('pos-search-input');
     const posClearSearch = document.getElementById('pos-clear-search');
-    const debouncedRenderPOSGrid = debounce(renderPOSProductGrid, 60);
+    const debouncedRenderPOSGrid = debounce(renderPOSProductGrid, 120);
     posSearchInput.addEventListener('input', () => {
         if (posSearchInput.value) {
             posClearSearch.style.display = 'block';
@@ -3811,10 +3854,11 @@ let activePOSCategory = '';
 function renderPOS() {
     // Populate Customer Dropdown
     const select = document.getElementById('cart-customer-select');
-    select.innerHTML = '<option value="0">Consumidor Final</option>';
+    const custOptions = ['<option value="0">Consumidor Final</option>'];
     state.customers.forEach(c => {
-        select.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+        custOptions.push(`<option value="${c.id}">${c.name}</option>`);
     });
+    select.innerHTML = custOptions.join('');
 
     // Populate Category Tabs
     const tabsContainer = document.getElementById('pos-category-tabs');
@@ -4740,17 +4784,19 @@ function renderInventory() {
     const categories = state.settings.categories || [];
 
     if (filterCat) {
-        filterCat.innerHTML = '<option value="">Todas las categorías</option>';
+        const opts = ['<option value="">Todas las categorías</option>'];
         categories.forEach(cat => {
-            filterCat.innerHTML += `<option value="${cat}">${cat}</option>`;
+            opts.push(`<option value="${cat}">${cat}</option>`);
         });
+        filterCat.innerHTML = opts.join('');
     }
 
     if (prodCatSelect) {
-        prodCatSelect.innerHTML = '<option value="">Seleccione una categoría</option>';
+        const opts = ['<option value="">Seleccione una categoría</option>'];
         categories.forEach(cat => {
-            prodCatSelect.innerHTML += `<option value="${cat}">${cat}</option>`;
+            opts.push(`<option value="${cat}">${cat}</option>`);
         });
+        prodCatSelect.innerHTML = opts.join('');
     }
 
     // Render table
