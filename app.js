@@ -12520,3 +12520,81 @@ function initAutoBackupSystem() {
         checkNightlyAutoBackupTick();
     }, 60 * 1000);
 }
+
+/* ==========================================================================
+   ACTUALIZACIÓN AUTOMÁTICA DEL EJECUTABLE
+   El servidor local (DHMotopartes-Server.exe) revisa version.json en GitHub.
+   Si hay una versión nueva, aquí se ofrece instalarla con un clic.
+   En la web (Vercel) /api/update no existe y esto no hace nada.
+   ========================================================================== */
+async function checkExeUpdateBanner() {
+    let st;
+    try {
+        const res = await fetch('/api/update', { cache: 'no-store' });
+        if (!res.ok) return;
+        st = await res.json();
+    } catch (e) {
+        return;
+    }
+    if (!st || !st.executable || !st.available || st.applying) return;
+    if (document.getElementById('exe-update-banner')) return;
+
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const bar = document.createElement('div');
+    bar.id = 'exe-update-banner';
+    bar.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:99999;max-width:min(420px,calc(100vw - 32px));' +
+        'background:var(--bg-surface,#1e1e2a);color:var(--text-main,#fff);border:1px solid var(--primary,#8b5cf6);' +
+        'border-radius:12px;padding:14px 16px;box-shadow:0 12px 32px rgba(0,0,0,.4);font-size:13.5px;line-height:1.45;';
+    bar.innerHTML = `
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;">
+            <div>
+                <strong>Nueva versión del sistema: ${esc(st.latest)}</strong>
+                <div style="opacity:.8;font-size:12.5px;">Tenés la ${esc(st.current)}. ${esc(st.notes)}</div>
+            </div>
+            <button type="button" id="exe-update-later" title="Más tarde" style="background:none;border:none;color:inherit;font-size:18px;cursor:pointer;line-height:1;">×</button>
+        </div>
+        <div id="exe-update-msg" style="margin-top:8px;font-size:12.5px;opacity:.85;">Tus productos, ventas y respaldos no se modifican.</div>
+        <button type="button" id="exe-update-apply" class="btn btn-primary" style="margin-top:10px;width:100%;">Actualizar ahora</button>`;
+    document.body.appendChild(bar);
+
+    document.getElementById('exe-update-later').onclick = () => bar.remove();
+    document.getElementById('exe-update-apply').onclick = async () => {
+        const btn = document.getElementById('exe-update-apply');
+        const msg = document.getElementById('exe-update-msg');
+        btn.disabled = true;
+        btn.textContent = 'Descargando y verificando...';
+        msg.textContent = 'No cierres esta ventana. El sistema se reinicia solo en unos segundos.';
+        try {
+            const res = await fetch('/api/update/apply', { method: 'POST' });
+            const out = await res.json().catch(() => ({}));
+            if (!res.ok || !out.ok) throw new Error(out.error || `HTTP ${res.status}`);
+        } catch (err) {
+            btn.disabled = false;
+            btn.textContent = 'Reintentar';
+            msg.textContent = 'No se pudo actualizar: ' + (err.message || err);
+            return;
+        }
+        btn.textContent = 'Reiniciando...';
+        // Esperar a que el servidor nuevo responda con la versión nueva y recargar
+        const target = st.latest;
+        const started = Date.now();
+        const poll = async () => {
+            try {
+                const r = await fetch('/api/info', { cache: 'no-store' });
+                const info = await r.json();
+                if (info && info.version === target) { location.reload(); return; }
+            } catch (e) { /* el servidor todavía está reiniciando */ }
+            if (Date.now() - started > 90000) {
+                msg.textContent = 'La actualización se instaló. Si el sistema no vuelve solo, cerralo y abrilo de nuevo.';
+                return;
+            }
+            setTimeout(poll, 2000);
+        };
+        setTimeout(poll, 2500);
+    };
+}
+
+window.addEventListener('load', () => {
+    setTimeout(checkExeUpdateBanner, 5000);
+    setInterval(checkExeUpdateBanner, 30 * 60 * 1000);
+});

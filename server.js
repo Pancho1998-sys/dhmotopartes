@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { exec } = require('child_process');
+const updater = require('./updater');
 
 const PORT = 8000;
 // When compiled with @yao-pkg/pkg, __dirname points to the virtual snapshot FS (embedded files).
@@ -120,6 +121,43 @@ const server = http.createServer((req, res) => {
         return;
     }
 
+    // 1b. Actualización automática del ejecutable
+    if (req.method === 'GET' && reqPath === '/api/update') {
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ...updater.status, executable: IS_PKG }));
+        return;
+    }
+    if (req.method === 'POST' && reqPath === '/api/update/check') {
+        updater.checkForUpdate().then(st => {
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ...st, executable: IS_PKG }));
+        });
+        return;
+    }
+    if (req.method === 'POST' && reqPath === '/api/update/apply') {
+        // Solo desde esta misma PC (no desde celulares u otras PCs de la red)
+        const remote = (req.socket.remoteAddress || '').replace('::ffff:', '');
+        if (remote !== '127.0.0.1' && remote !== '::1') {
+            res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: 'La actualización solo se puede iniciar desde la computadora donde corre el sistema.' }));
+            return;
+        }
+        updater.prepareUpdate().then(restart => {
+            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: true, version: updater.status.latest }));
+            console.log('Actualización instalada. Reiniciando el servidor...');
+            // Cerrar el puerto y arrancar la versión nueva
+            setTimeout(() => {
+                server.close(() => { restart(); process.exit(0); });
+                setTimeout(() => { restart(); process.exit(0); }, 3000); // por si quedan conexiones abiertas
+            }, 300);
+        }).catch(err => {
+            res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify({ ok: false, error: err.message }));
+        });
+        return;
+    }
+
     // 2. Info API
     if (req.method === 'GET' && reqPath === '/api/info') {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -127,6 +165,7 @@ const server = http.createServer((req, res) => {
         try { embeddedFiles = fs.readdirSync(__dirname); } catch (e) { embeddedFiles = [e.message]; }
         res.end(JSON.stringify({
             frozen: IS_PKG,
+            version: updater.CURRENT_VERSION,
             mode: IS_PKG ? 'executable' : 'script',
             dirname: __dirname,
             realDir: REAL_DIR,
@@ -261,12 +300,16 @@ server.listen(PORT, '0.0.0.0', () => {
     console.log(`  💻 Acceso local:       http://localhost:${PORT}/`);
     console.log(`  📱 En red local/Wi-Fi: http://${localIp}:${PORT}/`);
     console.log(`  💾 Carpeta backups:    ${BACKUP_DIR}`);
+    console.log(`  🏷  Versión:           ${updater.CURRENT_VERSION}`);
     console.log('======================================================\n');
 
     setInterval(checkNightlyLocalBackup, 15 * 60 * 1000);
     checkNightlyLocalBackup();
 
-    // Automatically open browser on Windows
+    updater.startPeriodicChecks();
+
+    // Abrir el navegador (salvo al reiniciar tras una actualización: ya está abierto)
+    if (process.env.DHM_NO_BROWSER === '1') return;
     const startCmd = process.platform === 'win32' ? 'start' : (process.platform === 'darwin' ? 'open' : 'xdg-open');
     exec(`${startCmd} http://localhost:${PORT}/`);
 });
