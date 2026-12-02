@@ -62,6 +62,50 @@ function getStorageKey() {
     return myStoreId ? `dhmotopartes_db_${myStoreId}` : 'dhmotopartes_db';
 }
 
+function isStorageQuotaError(e) {
+    return !!e && (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014 ||
+        /quota/i.test(String(e.message || '')));
+}
+
+// Libera espacio de localStorage borrando solo copias que se pueden volver a bajar:
+// bases de sincronización y cachés de OTRAS tiendas que no tienen cambios pendientes.
+// Nunca toca la copia de Modo Local ('dhmotopartes_db') ni datos sin subir.
+function freeLocalStorageSpace() {
+    const currentKey = getStorageKey();
+    const toRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (k.startsWith('dhmotopartes_sync_base_')) { toRemove.push(k); continue; }
+        const m = /^dhmotopartes_db_(.+)$/.exec(k);
+        if (m && k !== currentKey && localStorage.getItem('dhmotopartes_needs_sync_' + m[1]) !== 'true') {
+            toRemove.push(k);
+        }
+    }
+    toRemove.forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* ignorar */ } });
+    if (toRemove.length) console.warn('localStorage lleno: se liberaron copias recuperables de la nube:', toRemove);
+    return toRemove.length;
+}
+
+// Guarda la copia local de la tienda. NUNCA lanza error: si no hay espacio libera
+// copias recuperables y reintenta; si igual no entra, avisa y devuelve false
+// (la carga y el guardado en la nube siguen funcionando).
+function saveLocalCache(key, value) {
+    const k = key || getStorageKey();
+    const raw = typeof value === 'string' ? value : JSON.stringify(value === undefined ? state : value);
+    try {
+        localStorage.setItem(k, raw);
+        return true;
+    } catch (e) {
+        if (!isStorageQuotaError(e)) { console.warn('No se pudo guardar la copia local:', e); return false; }
+        if (freeLocalStorageSpace() > 0) {
+            try { localStorage.setItem(k, raw); return true; } catch (e2) { /* sigue sin entrar */ }
+        }
+        console.warn(`Sin espacio en el navegador para la copia local (${Math.round(raw.length / 1024)} KB). Se sigue trabajando con la nube.`);
+        return false;
+    }
+}
+
 function resetStateToDefault() {
     state = JSON.parse(JSON.stringify(DEFAULT_STATE));
     // Clear temporary brand variables to prevent assets leaking between stores

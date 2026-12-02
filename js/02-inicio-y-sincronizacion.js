@@ -730,7 +730,7 @@ async function loadDatabase() {
                         if (currentUserProfile && currentUserProfile.stores && currentUserProfile.stores.name) {
                             state.settings.storeName = currentUserProfile.stores.name;
                         }
-                        localStorage.setItem(getStorageKey(), JSON.stringify(state));
+                        saveLocalCache(getStorageKey(), state);
                         syncSettingsInputs();
                         await syncFiscalSettingsInputs();
                         renderApp();
@@ -763,7 +763,7 @@ async function loadDatabase() {
                         }
                     }
                     // Keep an offline snapshot in LocalStorage for seamless offline startup
-                    localStorage.setItem(getStorageKey(), JSON.stringify(state));
+                    saveLocalCache(getStorageKey(), state);
                     syncSettingsInputs();
                     await syncFiscalSettingsInputs();
                     renderApp();
@@ -827,7 +827,7 @@ async function loadDatabase() {
             const serverDb = await response.json();
             if (serverDb && (serverDb.products || serverDb.sales)) {
                 state = ensureStateProperties(serverDb);
-                localStorage.setItem(getStorageKey(), JSON.stringify(state));
+                saveLocalCache(getStorageKey(), state);
                 console.log("Base de datos cargada con éxito desde el servidor local API (/api/db)");
                 loadedLocal = true;
             }
@@ -998,8 +998,13 @@ function setSyncBase(st) {
         (light.products || []).forEach(p => {
             if (p && p.image) { delete p.image; p.__baseNoImage = true; }
         });
-        localStorage.setItem(storageKey, JSON.stringify(light));
+        const raw = JSON.stringify(light);
+        // La copia en disco es solo un extra (la base completa vive en memoria):
+        // si es grande no se guarda, para no quitarle espacio a la copia de la tienda.
+        if (raw.length > 1024 * 1024) { localStorage.removeItem(storageKey); return; }
+        localStorage.setItem(storageKey, raw);
     } catch (e) {
+        try { localStorage.removeItem(storageKey); } catch (e2) { /* ignorar */ }
         console.warn('No se pudo guardar la base de sincronización en localStorage:', e);
     }
 }
@@ -1078,7 +1083,7 @@ async function saveDatabase(retryCount = 0) {
     }
 
     // Save to LocalStorage immediately to guarantee no data loss
-    localStorage.setItem(getStorageKey(), JSON.stringify(state));
+    saveLocalCache(getStorageKey(), state);
 
     const session = (!isLocalOfflineMode && supabaseClient) ? (await supabaseClient.auth.getSession()).data.session : null;
     if (!isLocalOfflineMode && supabaseInitialized && session && session.user && myStoreId) {
@@ -1160,7 +1165,7 @@ async function saveDatabase(retryCount = 0) {
                         console.log("Fusión de 3 vías: combinando cambios de esta PC con los de la nube.");
                         state = mergeStates3Way(syncBase, state, dbState);
                         setSyncBase(dbState); // la nueva base común es lo que había en la nube
-                        localStorage.setItem(getStorageKey(), JSON.stringify(state));
+                        saveLocalCache(getStorageKey(), state);
                         syncSettingsInputs();
                         renderApp();
                         isSyncing = false;
@@ -1219,7 +1224,7 @@ async function saveDatabase(retryCount = 0) {
 
                     // 3. Asumimos el nuevo estado y reintentamos guardar
                     state = mergedState;
-                    localStorage.setItem(getStorageKey(), JSON.stringify(state)); // Guardar estado fusionado en local
+                    saveLocalCache(getStorageKey(), state); // Guardar estado fusionado en local
                     syncSettingsInputs();
                     renderApp();
                     
@@ -1230,7 +1235,7 @@ async function saveDatabase(retryCount = 0) {
 
             // Si llegamos acá, se guardó bien en la nube. Actualizamos localStorage y limpiamos bandera de sync.
             localStorage.removeItem('dhmotopartes_needs_sync_' + myStoreId);
-            localStorage.setItem(getStorageKey(), JSON.stringify(state));
+            saveLocalCache(getStorageKey(), state);
             setSyncBase(sentSnapshot);
             updateSidebarStatus('online', "Conectado Nube");
             clearCloudSaveProblem();
@@ -1241,7 +1246,7 @@ async function saveDatabase(retryCount = 0) {
             // Revertir versión si hubo error de red
             if (state.version) state.version -= 1;
             localStorage.setItem('dhmotopartes_needs_sync_' + myStoreId, 'true');
-            localStorage.setItem(getStorageKey(), JSON.stringify(state));
+            saveLocalCache(getStorageKey(), state);
             if (isNetworkOfflineError(err)) {
                 updateSidebarStatus('pending', "Modo Offline (Pendiente)");
                 showCloudSaveProblem('offline', 'Los cambios se guardaron en esta computadora y se subirán solos cuando vuelva internet.');
@@ -1254,7 +1259,7 @@ async function saveDatabase(retryCount = 0) {
         }
     } else {
         // En Modo Local sin conexión
-        localStorage.setItem(getStorageKey(), JSON.stringify(state));
+        saveLocalCache(getStorageKey(), state);
         fetch('/api/db', {
             method: 'POST',
             headers: {
