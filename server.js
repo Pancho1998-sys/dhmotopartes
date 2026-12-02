@@ -8,7 +8,8 @@ const os = require('os');
 const { exec } = require('child_process');
 const updater = require('./updater');
 
-const PORT = 8000;
+// Puerto fijo para los clientes (el navegador guarda los datos por puerto); DHM_PORT solo para pruebas
+const PORT = parseInt(process.env.DHM_PORT, 10) || 8000;
 // When compiled with @yao-pkg/pkg, __dirname points to the virtual snapshot FS (embedded files).
 // process.execPath directory is the real directory where the .exe is running on the user's PC.
 const IS_PKG = typeof process.pkg !== 'undefined';

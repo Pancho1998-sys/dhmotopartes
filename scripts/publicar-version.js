@@ -90,16 +90,18 @@ if (wantsSign) {
 
 // 5. Prueba real del ejecutable
 step('Probando que el ejecutable arranque');
+// Puerto aparte: así la prueba no choca con un sistema abierto en el 8000
+const TEST_PORT = 18000;
 async function smokeTest() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhm-exe-'));
     const exeCopy = path.join(dir, 'DHMotopartes-Server.exe');
     fs.copyFileSync(EXE, exeCopy);
     const child = spawn(exeCopy, [], {
         cwd: dir, stdio: 'ignore',
-        env: { ...process.env, DHM_NO_BROWSER: '1', DHM_DISABLE_UPDATES: '1' }
+        env: { ...process.env, DHM_NO_BROWSER: '1', DHM_DISABLE_UPDATES: '1', DHM_PORT: String(TEST_PORT) }
     });
     const get = (p) => new Promise((resolve, reject) => {
-        http.get({ host: '127.0.0.1', port: 8000, path: p }, (res) => {
+        http.get({ host: '127.0.0.1', port: TEST_PORT, path: p }, (res) => {
             let b = ''; res.on('data', c => b += c); res.on('end', () => resolve({ code: res.statusCode, body: b }));
         }).on('error', reject);
     });
@@ -109,7 +111,7 @@ async function smokeTest() {
             await new Promise(r => setTimeout(r, 500));
             try { info = JSON.parse((await get('/api/info')).body); } catch (e) { /* todavía arrancando */ }
         }
-        if (!info) throw new Error('El ejecutable no respondió en el puerto 8000 (¿hay otro sistema abierto?).');
+        if (!info) throw new Error(`El ejecutable no respondió en el puerto de prueba ${TEST_PORT}.`);
         if (info.version !== version) throw new Error(`El ejecutable informa la versión ${info.version}, se esperaba ${version}.`);
         const page = await get('/');
         if (page.code !== 200 || !page.body.includes('js/01-nucleo.js?v=')) throw new Error('El ejecutable no sirve la página principal.');
