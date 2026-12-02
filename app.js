@@ -2304,7 +2304,7 @@ function setupEventListeners() {
     initReceptionAiListeners();
 
     document.getElementById('inventory-add-product-btn').addEventListener('click', () => {
-        document.getElementById('product-modal-title').textContent = "Registrar Nuevo Repuesto";
+        document.getElementById('product-modal-title').textContent = isVariantsFeatureAllowedForStore() ? "Registrar Nuevo Producto" : "Registrar Nuevo Repuesto";
         document.getElementById('product-id-field').value = "";
         document.getElementById('product-form').reset();
         document.getElementById('prod-sku').readOnly = false;
@@ -3113,7 +3113,7 @@ function processBarcodeScan(code, clearPosSearchAfter = false) {
 
         // If in inventory view, autofill barcode to New Product SKU field
         if (window.location.hash === '#inventario') {
-            document.getElementById('product-modal-title').textContent = "Registrar Nuevo Repuesto";
+            document.getElementById('product-modal-title').textContent = isVariantsFeatureAllowedForStore() ? "Registrar Nuevo Producto" : "Registrar Nuevo Repuesto";
             document.getElementById('product-id-field').value = "";
             document.getElementById('product-form').reset();
             document.getElementById('prod-sku').value = code;
@@ -5071,7 +5071,7 @@ window.editProduct = function (id) {
     const p = state.products.find(prod => prod.id === id);
     if (!p) return;
 
-    document.getElementById('product-modal-title').textContent = "Editar Repuesto";
+    document.getElementById('product-modal-title').textContent = isVariantsFeatureAllowedForStore() ? "Editar Producto" : "Editar Repuesto";
     document.getElementById('product-id-field').value = p.id;
     document.getElementById('prod-sku').value = p.sku;
     document.getElementById('prod-sku').readOnly = false;
@@ -5603,6 +5603,8 @@ window.openCustomerMovementsModal = function (customerId) {
                 badge = `<span class="badge badge-danger">Cargo (Compra)</span>`;
             } else if (m.type === 'initial_balance') {
                 badge = `<span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #d97706; font-weight: 700; border: 1px solid rgba(245, 158, 11, 0.3);">Saldo Inicial</span>`;
+            } else if (m.type === 'void') {
+                badge = `<span class="badge badge-success">Anulación Venta</span>`;
             } else {
                 badge = `<span class="badge badge-success">Abono (Pago)</span>`;
             }
@@ -6246,12 +6248,26 @@ function voidSale() {
             }
         });
 
-        // Deduct points from loyalty customer
+        // Deduct points and revert Cuenta Corriente debt from customer
         if (sale.customerId) {
             const customer = state.customers.find(c => c.id === sale.customerId);
             if (customer) {
                 const pointsToDeduct = Math.floor(sale.total / 100);
                 customer.points = Math.max(0, customer.points - pointsToDeduct);
+
+                if (sale.paymentMethod === 'credit') {
+                    const voidAmount = Number(sale.total) || 0;
+                    customer.deuda = Math.round(((customer.deuda || 0) - voidAmount) * 100) / 100;
+                    if (!customer.ctaCteMovements) customer.ctaCteMovements = [];
+                    customer.ctaCteMovements.push({
+                        id: `cc_void_${Date.now()}`,
+                        date: new Date().toISOString(),
+                        type: 'void',
+                        amount: voidAmount,
+                        saleId: sale.id,
+                        description: `Anulación de Venta #${sale.id}`
+                    });
+                }
             }
         }
 
@@ -6260,6 +6276,7 @@ function voidSale() {
         saveDatabase();
         closeModal('modal-receipt');
         renderHistory();
+        if (typeof renderCustomers === 'function') renderCustomers();
         playScanSound('fail');
         alert(`Venta ${activeReceiptId} anulada con éxito. Stock devuelto.`);
     }
@@ -6356,6 +6373,10 @@ function applyBrandSettings() {
     const headerStoreName = document.getElementById('header-store-name');
     if (headerStoreName) {
         headerStoreName.textContent = storeName;
+    }
+
+    if (typeof syncVariantsSectionVisibility === 'function') {
+        syncVariantsSectionVisibility();
     }
 
     const logoTitleSidebar = document.getElementById('logo-title-sidebar');
@@ -10419,7 +10440,29 @@ let tempComboComponents = [];
    ========================================================================== */
 let tempProductVariants = [];
 
+function isVariantsFeatureAllowedForStore() {
+    const storeName = (
+        (typeof state !== 'undefined' && state && state.settings && state.settings.storeName) ||
+        (typeof currentUserProfile !== 'undefined' && currentUserProfile && currentUserProfile.stores && currentUserProfile.stores.name) ||
+        ''
+    ).toLowerCase();
+    return storeName.includes('hd racing') || storeName.includes('hdracing');
+}
+
+function syncVariantsSectionVisibility() {
+    const isHdRacing = isVariantsFeatureAllowedForStore();
+    const section = document.getElementById('variants-section');
+    if (section) {
+        section.style.display = isHdRacing ? '' : 'none';
+    }
+    const addBtnLabel = document.getElementById('inventory-add-product-label');
+    if (addBtnLabel) {
+        addBtnLabel.textContent = isHdRacing ? 'Nuevo Producto' : 'Nuevo Repuesto / Herramienta';
+    }
+}
+
 function isVariantsEditorEnabled() {
+    if (!isVariantsFeatureAllowedForStore()) return false;
     const cb = document.getElementById('prod-has-variants');
     return !!(cb && cb.checked);
 }
@@ -10497,17 +10540,21 @@ function addTempVariantFromInputs() {
 }
 
 window.setVariantsEditorState = function(enabled, variants = []) {
+    syncVariantsSectionVisibility();
+    const allowed = isVariantsFeatureAllowedForStore();
+    const effectiveEnabled = allowed && !!enabled;
+
     const cb = document.getElementById('prod-has-variants');
     const editor = document.getElementById('variants-editor');
     const stockInput = document.getElementById('prod-stock');
-    tempProductVariants = (variants || []).map(v => ({ ...v }));
-    if (cb) cb.checked = !!enabled;
-    if (editor) editor.style.display = enabled ? 'block' : 'none';
+    tempProductVariants = effectiveEnabled ? (variants || []).map(v => ({ ...v })) : [];
+    if (cb) cb.checked = effectiveEnabled;
+    if (editor) editor.style.display = effectiveEnabled ? 'block' : 'none';
     ['variant-new-size', 'variant-new-color', 'variant-new-stock'].forEach(fid => {
         const el = document.getElementById(fid);
         if (el) el.value = '';
     });
-    if (enabled) {
+    if (effectiveEnabled) {
         window.renderVariantsEditor();
     } else if (stockInput) {
         const isCombo = document.getElementById('prod-type-combo');
