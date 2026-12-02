@@ -3174,3 +3174,58 @@ body.catalog-fullscreen .content-container {
     font-weight: 500;
 }
 
+
+
+/* ==========================================================================
+   Reports & Metrics Module Styles
+   ========================================================================== */
+.reports-metrics-grid > div:nth-child(1) {
+    --card-accent: var(--primary);
+    --card-accent-rgb: var(--primary-rgb);
+}
+.reports-metrics-grid > div:nth-child(2) {
+    --card-accent: #8b5cf6;
+    --card-accent-rgb: 139, 92, 246;
+}
+.reports-metrics-grid > div:nth-child(3) {
+    --card-accent: #10b981;
+    --card-accent-rgb: 16, 185, 129;
+}
+.reports-metrics-grid > div:nth-child(4) {
+    --card-accent: #f59e0b;
+    --card-accent-rgb: 245, 158, 11;
+}
+.reports-metrics-grid > div:nth-child(5) {
+    --card-accent: #06b6d4;
+    --card-accent-rgb: 6, 182, 212;
+}
+.reports-metrics-grid > div:nth-child(6) {
+    --card-accent: #ec4899;
+    --card-accent-rgb: 236, 72, 153;
+}
+
+#reports-dates-container {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#view-reportes .table-responsive {
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+
+#view-reportes .table-header-toolbar {
+    background: var(--bg-card);
+}
+
+@media (max-width: 768px) {
+    #view-reportes .view-header-bar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    #btn-export-reports-excel {
+        width: 100%;
+        justify-content: center;
+    }
+}
