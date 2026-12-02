@@ -1,0 +1,2 @@
+# Los hooks de git deben tener fin de linea Unix (LF) para ejecutarse
+.githooks/* text eol=lf
