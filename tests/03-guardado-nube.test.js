@@ -9,7 +9,7 @@ defineTests(async (t) => {
         select() { return Promise.resolve({ data: [{}], error: null }); }
     };
     // Nube simulada (nunca se conecta a Supabase real)
-    supabaseClient = { auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) }, from: () => query };
+    supabaseClient = { channel: () => ({ on() { return this; }, subscribe() { return this; } }), auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) }, from: () => query };
     supabaseInitialized = true;
     isLocalOfflineMode = false;
     myStoreId = 'store-test';

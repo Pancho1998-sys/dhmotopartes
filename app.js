@@ -898,6 +898,7 @@ function setupSupabaseRealtime() {
                 if (localStorage.getItem('dhmotopartes_needs_sync_' + myStoreId) !== 'true') {
                     if (payload.new && payload.new.state) {
                         state = ensureStateProperties(payload.new.state);
+                        setSyncBase(state);
                         syncSettingsInputs();
                         renderApp();
                     }
@@ -1575,6 +1576,7 @@ async function loadDatabase() {
                     }
 
                     state = incomingState;
+                    setSyncBase(incomingState);
                     if (currentUserProfile && currentUserProfile.stores && currentUserProfile.stores.name) {
                         if (!state.settings.storeName || state.settings.storeName === "Bigtech") {
                             state.settings.storeName = currentUserProfile.stores.name;
@@ -1677,6 +1679,202 @@ async function loadDatabase() {
     await syncFiscalSettingsInputs();
 }
 
+/* ==========================================================================
+   SINCRONIZACIÓN ENTRE COMPUTADORAS: FUSIÓN DE 3 VÍAS
+   --------------------------------------------------------------------------
+   "Base" = cómo estaban los datos en la última sincronización exitosa.
+   Ante una colisión (otra PC guardó antes), cada cambio se compara contra la base:
+   - Si solo una PC cambió un campo, se conserva ese cambio.
+   - Stock, deuda y puntos se suman como DIFERENCIAS: nube + (local - base).
+     Así, si una PC vendió 2 y otra 3, se descuentan 5 (sin perder ni duplicar).
+   - Si las dos cambiaron el mismo campo, gana la edición más reciente (updatedAt)
+     o, sin esa información, la que ya estaba en la nube.
+   - Altas y bajas de cada lado se respetan.
+   ========================================================================== */
+let syncBaseState = null;
+
+const SYNC_DELTA_FIELDS = {
+    'products[]': ['stock', 'stockWholesale'],
+    'products[].variants[]': ['stock'],
+    'customers[]': ['deuda', 'points']
+};
+const SYNC_NON_NEGATIVE = new Set(['stock', 'stockWholesale', 'points']);
+
+function syncStableStringify(value) {
+    if (value === undefined) return 'undefined';
+    if (value === null || typeof value !== 'object') return JSON.stringify(value);
+    if (Array.isArray(value)) return '[' + value.map(syncStableStringify).join(',') + ']';
+    return '{' + Object.keys(value).filter(k => value[k] !== undefined).sort()
+        .map(k => JSON.stringify(k) + ':' + syncStableStringify(value[k])).join(',') + '}';
+}
+function syncEqual(a, b) { return syncStableStringify(a) === syncStableStringify(b); }
+function syncClone(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
+function syncIsPlainObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+function syncIsIdList(arr) {
+    return Array.isArray(arr) && arr.length > 0 &&
+        arr.every(x => syncIsPlainObject(x) && x.id !== undefined && x.id !== null);
+}
+
+function syncMergeList(b, l, r, path) {
+    const key = (x) => String(x.id);
+    const bm = new Map((b || []).filter(syncIsPlainObject).map(x => [key(x), x]));
+    const lm = new Map((l || []).filter(syncIsPlainObject).map(x => [key(x), x]));
+    const rKeys = new Set();
+    const out = [];
+    (r || []).forEach(item => {
+        if (!syncIsPlainObject(item)) { out.push(syncClone(item)); return; }
+        const id = key(item);
+        rKeys.add(id);
+        if (lm.has(id)) {
+            out.push(syncMergeObject(bm.get(id) || {}, lm.get(id), item, path));
+        } else if (!bm.has(id)) {
+            out.push(syncClone(item)); // alta en la otra PC
+        }
+        // si estaba en la base y no está en local: se borró en esta PC -> no se agrega
+    });
+    (l || []).forEach(item => {
+        if (!syncIsPlainObject(item)) return;
+        const id = key(item);
+        if (!rKeys.has(id) && !bm.has(id)) out.push(syncClone(item)); // alta en esta PC
+        // si estaba en la base y no está en la nube: se borró en la otra PC -> no se agrega
+    });
+    return out;
+}
+
+function syncMergeValue(b, l, r, path, preferLocal) {
+    if (syncEqual(l, b)) return syncClone(r);
+    if (syncEqual(r, b)) return syncClone(l);
+    if (syncEqual(l, r)) return syncClone(r);
+    // Las dos PCs cambiaron el valor de forma distinta
+    const anyIdList = syncIsIdList(b) || syncIsIdList(l) || syncIsIdList(r);
+    if ((Array.isArray(l) || l === undefined) && (Array.isArray(r) || r === undefined) && anyIdList) {
+        return syncMergeList(Array.isArray(b) ? b : [], l || [], r || [], path + '[]');
+    }
+    if (syncIsPlainObject(l) && syncIsPlainObject(r)) {
+        return syncMergeObject(syncIsPlainObject(b) ? b : {}, l, r, path);
+    }
+    return syncClone(preferLocal ? l : r);
+}
+
+function syncMergeObject(b, l, r, path) {
+    const deltaFields = SYNC_DELTA_FIELDS[path] || [];
+    const lTime = Number(l && l.updatedAt) || 0;
+    const rTime = Number(r && r.updatedAt) || 0;
+    const preferLocal = lTime > rTime;
+    const baseNoImage = !!(b && b.__baseNoImage);
+    const out = {};
+    const keys = new Set([...Object.keys(l || {}), ...Object.keys(r || {})]);
+    keys.forEach(k => {
+        if (k.startsWith('__')) return;
+        const bv = b ? b[k] : undefined;
+        const lv = l ? l[k] : undefined;
+        const rv = r ? r[k] : undefined;
+        let res;
+        if (k === 'image' && baseNoImage) {
+            // La base guardada no incluye imágenes: decide la edición más reciente
+            res = syncEqual(lv, rv) ? rv : (preferLocal ? lv : rv);
+        } else if (deltaFields.includes(k) && typeof lv === 'number' && typeof rv === 'number' && typeof bv === 'number'
+            && !syncEqual(lv, bv) && !syncEqual(rv, bv)) {
+            res = Math.round((rv + (lv - bv)) * 1000) / 1000;
+            if (SYNC_NON_NEGATIVE.has(k)) res = Math.max(0, res);
+        } else {
+            res = syncMergeValue(bv, lv, rv, path === 'root' ? k : `${path}.${k}`, preferLocal);
+        }
+        if (res !== undefined) out[k] = res;
+    });
+    // Claves borradas en esta PC (estaban en la base, ya no en local, y la nube no las cambió)
+    if (b && l) {
+        Object.keys(b).forEach(k => {
+            if (!(k in l) && k in out && syncEqual(r[k], b[k])) delete out[k];
+        });
+    }
+    return out;
+}
+
+/**
+ * Fusiona el estado local con el de la nube tomando como referencia la base común.
+ * Función pura: no modifica sus argumentos.
+ */
+function mergeStates3Way(base, local, remote) {
+    const merged = syncMergeObject(base || {}, local || {}, remote || {}, 'root');
+    merged.version = remote && remote.version !== undefined ? remote.version : merged.version;
+    // Recalcular totales de productos con talles/colores
+    (merged.products || []).forEach(p => { if (productHasVariants(p)) syncProductStockFromVariants(p); });
+    return merged;
+}
+
+function getSyncBaseStorageKey() {
+    return myStoreId ? `dhmotopartes_sync_base_${myStoreId}` : null;
+}
+
+// Guarda la base en memoria (completa) y en localStorage (sin imágenes, para ahorrar espacio)
+function setSyncBase(st) {
+    syncBaseState = st ? syncClone(st) : null;
+    const storageKey = getSyncBaseStorageKey();
+    if (!storageKey) return;
+    try {
+        if (!st) { localStorage.removeItem(storageKey); return; }
+        const light = syncClone(st);
+        (light.products || []).forEach(p => {
+            if (p && p.image) { delete p.image; p.__baseNoImage = true; }
+        });
+        localStorage.setItem(storageKey, JSON.stringify(light));
+    } catch (e) {
+        console.warn('No se pudo guardar la base de sincronización en localStorage:', e);
+    }
+}
+
+function getSyncBase() {
+    if (syncBaseState) return syncBaseState;
+    const storageKey = getSyncBaseStorageKey();
+    if (!storageKey) return null;
+    try {
+        const raw = localStorage.getItem(storageKey);
+        return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+/* ==========================================================================
+   AVISO VISIBLE CUANDO NO SE PUEDE GUARDAR EN LA NUBE
+   - 'offline'  (amarillo): sin internet; se guardó en esta PC y se sube después.
+   - 'rejected' (rojo): la nube rechazó el guardado; se muestra el motivo.
+   Queda visible hasta el próximo guardado exitoso.
+   ========================================================================== */
+function showCloudSaveProblem(kind, message) {
+    let bar = document.getElementById('cloud-save-alert');
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'cloud-save-alert';
+        bar.setAttribute('role', 'alert');
+        bar.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:100000;' +
+            'max-width:min(720px,calc(100vw - 32px));display:flex;align-items:flex-start;gap:10px;padding:12px 14px;' +
+            'border-radius:10px;font-size:13.5px;line-height:1.4;box-shadow:0 10px 30px rgba(0,0,0,.35);color:#fff;';
+        document.body.appendChild(bar);
+    }
+    const isOffline = kind === 'offline';
+    bar.style.background = isOffline ? '#b45309' : '#b91c1c';
+    bar.style.border = '1px solid ' + (isOffline ? '#f59e0b' : '#ef4444');
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    bar.innerHTML = `
+        <span style="font-size:18px;line-height:1;">${isOffline ? '⚠' : '⛔'}</span>
+        <div style="flex:1;">
+            <strong>${isOffline ? 'Sin conexión con la nube' : 'No se pudo guardar en la nube'}</strong><br>
+            <span>${esc(message)}</span>
+        </div>
+        <button type="button" id="cloud-save-alert-retry" style="background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:6px;padding:4px 10px;cursor:pointer;white-space:nowrap;">Reintentar</button>
+        <button type="button" id="cloud-save-alert-close" title="Ocultar" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;line-height:1;">×</button>`;
+    bar.hidden = false;
+    document.getElementById('cloud-save-alert-retry').onclick = () => { saveDatabase(); };
+    document.getElementById('cloud-save-alert-close').onclick = () => { bar.hidden = true; };
+}
+
+function clearCloudSaveProblem() {
+    const bar = document.getElementById('cloud-save-alert');
+    if (bar) bar.hidden = true;
+}
+
 // Guardado tras una eliminación confirmada por el usuario (un producto o cliente).
 // Permite que la tienda quede vacía si era el último elemento (ej: borrar el único
 // producto), sin desactivar la protección contra guardados vacíos accidentales.
@@ -1695,6 +1893,7 @@ async function saveDatabase(retryCount = 0) {
     if (retryCount > 3) {
         console.error("Demasiadas colisiones de red, abortando guardado.");
         isSyncing = false;
+        showCloudSaveProblem('rejected', 'Otras computadoras están guardando cambios al mismo tiempo. Tus cambios quedaron en esta PC: tocá Reintentar en unos segundos.');
         return;
     }
 
@@ -1706,6 +1905,7 @@ async function saveDatabase(retryCount = 0) {
         if (!window.navigator.onLine) {
             localStorage.setItem('dhmotopartes_needs_sync_' + myStoreId, 'true');
             updateSidebarStatus('pending', "Modo Offline (Pendiente)");
+            showCloudSaveProblem('offline', 'Los cambios se guardaron en esta computadora y se subirán solos cuando vuelva internet.');
             return;
         }
 
@@ -1714,6 +1914,7 @@ async function saveDatabase(retryCount = 0) {
             (!state.customers || state.customers.length === 0);
         if (isStateEmpty && !window._explicitResetConfirmed && !window._allowEmptyAfterUserDelete) {
             console.warn("Guardado bloqueado en la nube: intento de guardar estado vacío sin confirmación explícita.");
+            showCloudSaveProblem('rejected', 'Se bloqueó subir la tienda vacía (sin productos, ventas ni clientes) para evitar un borrado accidental. Si querés borrar algo, hacelo desde Inventario o Clientes.');
             return;
         }
 
@@ -1721,6 +1922,8 @@ async function saveDatabase(retryCount = 0) {
         try {
             let oldVersion = state.version || 0;
             state.version = oldVersion + 1;
+            // Copia exacta de lo que se envía: será la nueva base si el guardado sale bien
+            const sentSnapshot = syncClone(state);
 
             if (oldVersion === 0) {
                 // Verificar si ya existe un estado con datos en la nube antes de hacer upsert
@@ -1748,13 +1951,13 @@ async function saveDatabase(retryCount = 0) {
                 // Primera vez que se guarda (creacion) o reinicio explícito confirmado
                 const { error } = await supabaseClient
                     .from('store_states')
-                    .upsert({ store_id: myStoreId, state: state, updated_at: new Date().toISOString() });
+                    .upsert({ store_id: myStoreId, state: sentSnapshot, updated_at: new Date().toISOString() });
                 if (error) throw error;
             } else {
                 // Actualización con Bloqueo Optimista (Optimistic Locking)
                 const { data, error } = await supabaseClient
                     .from('store_states')
-                    .update({ state: state, updated_at: new Date().toISOString() })
+                    .update({ state: sentSnapshot, updated_at: new Date().toISOString() })
                     .eq('store_id', myStoreId)
                     .eq('state->>version', oldVersion.toString())
                     .select();
@@ -1771,7 +1974,20 @@ async function saveDatabase(retryCount = 0) {
                     if (dbRes.error) throw dbRes.error;
                     let dbState = ensureStateProperties(dbRes.data.state);
 
-                    // 2. Fusionar los datos locales nuevos en el dbState
+                    // 2a. Fusión de 3 vías contra la base de la última sincronización
+                    const syncBase = getSyncBase();
+                    if (syncBase) {
+                        console.log("Fusión de 3 vías: combinando cambios de esta PC con los de la nube.");
+                        state = mergeStates3Way(syncBase, state, dbState);
+                        setSyncBase(dbState); // la nueva base común es lo que había en la nube
+                        localStorage.setItem(getStorageKey(), JSON.stringify(state));
+                        syncSettingsInputs();
+                        renderApp();
+                        isSyncing = false;
+                        return saveDatabase(retryCount + 1);
+                    }
+
+                    // 2b. Sin base conocida (versión anterior): fusionar solo los datos locales nuevos en el dbState
                     const dbSaleIds = new Set((dbState.sales || []).map(s => s.id));
                     const newLocalSales = (state.sales || []).filter(s => !dbSaleIds.has(s.id));
                     
@@ -1835,7 +2051,9 @@ async function saveDatabase(retryCount = 0) {
             // Si llegamos acá, se guardó bien en la nube. Actualizamos localStorage y limpiamos bandera de sync.
             localStorage.removeItem('dhmotopartes_needs_sync_' + myStoreId);
             localStorage.setItem(getStorageKey(), JSON.stringify(state));
+            setSyncBase(sentSnapshot);
             updateSidebarStatus('online', "Conectado Nube");
+            clearCloudSaveProblem();
             console.log("Database synchronized to Supabase successfully.");
             setupSupabaseRealtime();
         } catch (err) {
@@ -1844,7 +2062,13 @@ async function saveDatabase(retryCount = 0) {
             if (state.version) state.version -= 1;
             localStorage.setItem('dhmotopartes_needs_sync_' + myStoreId, 'true');
             localStorage.setItem(getStorageKey(), JSON.stringify(state));
-            updateSidebarStatus('pending', "Modo Offline (Pendiente)");
+            if (isNetworkOfflineError(err)) {
+                updateSidebarStatus('pending', "Modo Offline (Pendiente)");
+                showCloudSaveProblem('offline', 'Los cambios se guardaron en esta computadora y se subirán solos cuando vuelva internet.');
+            } else {
+                updateSidebarStatus('pending', "Cambios sin subir");
+                showCloudSaveProblem('rejected', 'La nube rechazó el guardado: ' + ((err && (err.message || err.details)) || err) + '. Tus cambios quedaron solo en esta computadora.');
+            }
         } finally {
             isSyncing = false;
         }
@@ -5069,7 +5293,8 @@ async function saveProduct(e) {
             isCombo,
             isFractional,
             components: isCombo ? [...tempComboComponents] : [],
-            variants
+            variants,
+            updatedAt: Date.now()
         });
     } else {
         if (!sku) {
@@ -5097,6 +5322,7 @@ async function saveProduct(e) {
             product.isFractional = isFractional;
             product.components = isCombo ? [...tempComboComponents] : [];
             product.variants = variants;
+            product.updatedAt = Date.now();
             if (!isCombo) {
                 product.stock = effectiveStock;
                 product.stockWholesale = stockWholesale;
@@ -8944,7 +9170,8 @@ async function confirmExcelImport() {
                 isCombo: false,
                 components: [],
                 image: '',
-                isFractional: p.isFractional || false
+                isFractional: p.isFractional || false,
+                updatedAt: Date.now()
             });
             created++;
         } else {
@@ -8964,6 +9191,7 @@ async function confirmExcelImport() {
                 prod.stockMin = p.stockMin;
                 prod.stockMinWholesale = p.stockMinWholesale !== undefined ? p.stockMinWholesale : (prod.stockMinWholesale || 5);
                 prod.isFractional = p.isFractional || false;
+                prod.updatedAt = Date.now();
                 updated++;
             }
         }
@@ -9817,6 +10045,7 @@ window.authorizeStockReception = async function() {
             prod.price = price;
             prod.priceWholesale = priceWholesale;
             prod.priceDiscount = priceWholesale;
+            prod.updatedAt = Date.now();
             if (item.category) prod.category = item.category;
             updated++;
         } else {
@@ -9837,7 +10066,8 @@ window.authorizeStockReception = async function() {
                 isCombo: false,
                 components: [],
                 image: '',
-                isFractional: false
+                isFractional: false,
+                updatedAt: Date.now()
             });
             created++;
         }
