@@ -9,10 +9,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <!-- Lucide Icons CDN -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Lucide Icons (Local bundle for offline support) -->
+    <script src="lucide.min.js"></script>
     <!-- SheetJS for Excel import/export (loaded dynamically when needed) -->
-    <link rel="stylesheet" href="style.css?v=20261123_2">
+    <link rel="stylesheet" href="style.css?v=20261126_2">
     <!-- Dynamic custom styles for SaaS branding -->
     <style id="custom-brand-styles"></style>
 </head>
@@ -144,6 +144,12 @@
                         <a href="#caja" class="nav-link" id="nav-caja">
                             <i data-lucide="banknote"></i>
                             <span>Caja y Movimientos</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#metricas" class="nav-link" id="nav-metricas">
+                            <i data-lucide="line-chart"></i>
+                            <span>Métricas y Rendimiento</span>
                         </a>
                     </li>
                     <li id="nav-item-saas" style="display: none;">
@@ -430,15 +436,20 @@
                                 <div class="pos-controls-header">
                                     <div class="search-box">
                                         <i data-lucide="search" class="search-icon"></i>
-                                        <input type="text" id="pos-search-input" placeholder="Buscar repuesto por nombre, SKU o código de barra..." aria-label="Buscar producto">
-                                        <button class="btn-clear-search" id="pos-clear-search" style="display: none;"><i data-lucide="x"></i></button>
+                                        <input type="text" id="pos-search-input" placeholder="Buscar o usar monto/fracción * código (ej: 2000 * aceite o 0.5 * aceite) [F2]" aria-label="Buscar producto">
+                                        <button class="btn-clear-search" id="pos-clear-search" title="Limpiar búsqueda [Esc]" style="display: none;"><i data-lucide="x"></i></button>
                                     </div>
+                                    <button type="button" class="btn btn-secondary btn-sm pos-shortcuts-btn" id="pos-shortcuts-btn" onclick="openModal('modal-pos-shortcuts')" title="Ver teclas rápidas [F1]">
+                                        <i data-lucide="keyboard"></i>
+                                        <span>Atajos [F1]</span>
+                                    </button>
                                     <div class="barcode-status-badge" id="pos-barcode-badge" title="Lector de código de barras físico/teclado activo. Escanea en cualquier momento.">
                                         <span class="status-dot online pulse"></span>
                                         <i data-lucide="scan-barcode"></i>
                                         <span>Lector Listo</span>
                                     </div>
                                 </div>
+                                <div id="pos-quick-calc-preview" class="pos-quick-calc-preview" style="display: none;"></div>
                                 <div class="category-tabs-container scrollable-x" id="pos-category-tabs">
                                     <!-- Category pills generated here -->
                                 </div>
@@ -459,7 +470,7 @@
                         <div class="pos-cart-panel">
                             <!-- Customer Selection -->
                             <div class="cart-customer-section">
-                                <div class="customer-picker-wrapper">
+                                <div class="customer-picker-wrapper" title="Seleccionar cliente [F3]">
                                     <i data-lucide="user" class="icon-inline text-muted"></i>
                                     <select id="cart-customer-select" aria-label="Seleccionar cliente para la venta">
                                         <option value="0">Consumidor Final</option>
@@ -472,8 +483,8 @@
 
                             <!-- Cart Options Bar (Compact Price List & Stock Source) -->
                             <div class="cart-options-bar">
-                                <div class="cart-option-item">
-                                    <label for="cart-price-list-select" class="cart-option-label"><i data-lucide="tag" style="width:13px; height:13px;"></i> Precios:</label>
+                                <div class="cart-option-item" title="Alternar lista de precios [F4]">
+                                    <label for="cart-price-list-select" class="cart-option-label"><i data-lucide="tag" style="width:13px; height:13px;"></i> Precios [F4]:</label>
                                     <select id="cart-price-list-select" class="cart-option-select">
                                         <option value="price">Minorista</option>
                                         <option value="priceWholesale">Mayorista</option>
@@ -513,7 +524,7 @@
                                     <span id="cart-summary-subtotal">$0.00</span>
                                 </div>
                                 <div class="summary-row">
-                                    <span class="flex-align-center">Descuento ($): <button class="btn-text-link" id="cart-apply-discount-btn">Editar</button></span>
+                                    <span class="flex-align-center">Descuento ($): <button class="btn-text-link" id="cart-apply-discount-btn" title="Aplicar descuento [F6]">Editar [F6]</button></span>
                                     <span id="cart-summary-discount" class="text-danger">-$0.00</span>
                                 </div>
                                 <div class="summary-row">
@@ -527,10 +538,10 @@
                                 </div>
 
                                 <div class="cart-actions-grid">
-                                    <button class="btn btn-danger btn-outline" id="cart-clear-btn">
-                                        <i data-lucide="trash-2"></i> Vaciar
+                                    <button class="btn btn-danger btn-outline" id="cart-clear-btn" title="Vaciar carrito [F10]">
+                                        <i data-lucide="trash-2"></i> Vaciar [F10]
                                     </button>
-                                    <button class="btn btn-primary btn-large btn-checkout" id="cart-checkout-btn" disabled>
+                                    <button class="btn btn-primary btn-large btn-checkout" id="cart-checkout-btn" disabled title="Cobrar venta [F8]">
                                         <i data-lucide="credit-card"></i> Cobrar [F8]
                                     </button>
                                 </div>
@@ -1177,6 +1188,303 @@
                     </div>
                 </section>
 
+                <!-- 5.6. MÉTRICAS Y RENDIMIENTO VIEW -->
+                <section id="view-metricas" class="app-view">
+                    <!-- Filters & Period Bar -->
+                    <div class="metricas-toolbar" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 14px 18px; margin-bottom: 20px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
+                            <!-- Left: Date Range Presets -->
+                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                <span style="font-weight: 700; font-size: 13px; text-transform: uppercase; color: var(--text-muted); display: flex; align-items: center; gap: 6px;">
+                                    <i data-lucide="calendar" style="width: 15px; height: 15px; color: var(--primary);"></i> Período:
+                                </span>
+                                <div class="btn-group" id="metricas-period-btn-group" style="display: flex; gap: 6px; flex-wrap: wrap;">
+                                    <button type="button" class="btn btn-sm btn-secondary" id="metricas-period-today" onclick="setMetricasPeriod('today')">Hoy</button>
+                                    <button type="button" class="btn btn-sm btn-secondary" id="metricas-period-7days" onclick="setMetricasPeriod('7days')">7 Días</button>
+                                    <button type="button" class="btn btn-sm active-tab" id="metricas-period-month" onclick="setMetricasPeriod('this_month')" style="font-weight: 700;">Este Mes</button>
+                                    <button type="button" class="btn btn-sm btn-secondary" id="metricas-period-lastmonth" onclick="setMetricasPeriod('last_month')">Mes Anterior</button>
+                                    <button type="button" class="btn btn-sm btn-secondary" id="metricas-period-year" onclick="setMetricasPeriod('this_year')">Este Año</button>
+                                    <button type="button" class="btn btn-sm btn-secondary" id="metricas-period-custom" onclick="setMetricasPeriod('custom')">Personalizado</button>
+                                </div>
+                            </div>
+
+                            <!-- Right: Channel & Export Buttons -->
+                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                <div style="display: flex; align-items: center; gap: 6px;">
+                                    <label for="metricas-channel-select" style="font-size: 13px; font-weight: 600; color: var(--text-muted); display: flex; align-items: center; gap: 4px;">
+                                        <i data-lucide="layers" style="width: 14px; height: 14px;"></i> Canal:
+                                    </label>
+                                    <select id="metricas-channel-select" class="filter-select" style="font-size: 13px; font-weight: 600; padding: 6px 12px;" onchange="applyMetricasFilter()">
+                                        <option value="all">📊 Consolidado (Local + Mayorista)</option>
+                                        <option value="local">🏪 Solo Local (Mostrador)</option>
+                                        <option value="wholesale">🏢 Solo Mayorista</option>
+                                    </select>
+                                </div>
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="exportMetricasCSV()" style="font-weight: 600;">
+                                    <i data-lucide="download"></i> Exportar CSV
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Custom Date Pickers (visible only when custom is selected) -->
+                        <div id="metricas-custom-dates-row" style="display: none; align-items: center; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border-color); flex-wrap: wrap;">
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <label for="metricas-date-from" style="font-size: 13px; font-weight: 600; color: var(--text-muted);">Desde:</label>
+                                <input type="date" id="metricas-date-from" class="form-control" style="font-size: 13px; padding: 6px 10px;" onchange="applyMetricasFilter()">
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <label for="metricas-date-to" style="font-size: 13px; font-weight: 600; color: var(--text-muted);">Hasta:</label>
+                                <input type="date" id="metricas-date-to" class="form-control" style="font-size: 13px; padding: 6px 10px;" onchange="applyMetricasFilter()">
+                            </div>
+                            <span class="small text-muted" id="metricas-custom-dates-info">Seleccione el rango de fechas para actualizar las métricas.</span>
+                        </div>
+                    </div>
+
+                    <!-- Metrics Cards Grid (Row 1) -->
+                    <div class="metrics-grid" style="margin-bottom: 20px;">
+                        <!-- Total Sales / Facturación -->
+                        <div class="metric-card card-gradient-primary">
+                            <div class="metric-icon">
+                                <i data-lucide="dollar-sign"></i>
+                            </div>
+                            <div class="metric-details">
+                                <span class="metric-label" id="metricas-lbl-sales">Facturación Total</span>
+                                <h3 class="metric-value" id="metricas-val-sales">$0.00</h3>
+                                <span class="metric-subtext" id="metricas-sub-sales">0 transacciones registradas</span>
+                            </div>
+                        </div>
+
+                        <!-- Total COGS / Costo Mercadería -->
+                        <div class="metric-card">
+                            <div class="metric-icon bg-amber" style="color: #f59e0b;">
+                                <i data-lucide="shopping-bag"></i>
+                            </div>
+                            <div class="metric-details">
+                                <span class="metric-label">Costo de Mercadería</span>
+                                <h3 class="metric-value text-amber" id="metricas-val-cost">$0.00</h3>
+                                <span class="metric-subtext" id="metricas-sub-cost">Costo total de reposición</span>
+                            </div>
+                        </div>
+
+                        <!-- Ganancia Neta / Utilidad -->
+                        <div class="metric-card">
+                            <div class="metric-icon bg-emerald" style="color: #10b981;">
+                                <i data-lucide="trending-up"></i>
+                            </div>
+                            <div class="metric-details">
+                                <span class="metric-label">Ganancia Bruta Neta</span>
+                                <h3 class="metric-value text-emerald" id="metricas-val-profit">$0.00</h3>
+                                <span class="metric-trend text-emerald" id="metricas-trend-profit">Utilidad estimada</span>
+                            </div>
+                        </div>
+
+                        <!-- Margen de Ganancia Promedio -->
+                        <div class="metric-card">
+                            <div class="metric-icon bg-violet" style="color: #8b5cf6;">
+                                <i data-lucide="percent"></i>
+                            </div>
+                            <div class="metric-details">
+                                <span class="metric-label">Margen de Rentabilidad</span>
+                                <h3 class="metric-value text-primary" id="metricas-val-margin">0.0%</h3>
+                                <span class="metric-subtext" id="metricas-sub-margin">Retorno sobre ventas</span>
+                            </div>
+                        </div>
+
+                        <!-- Ticket Promedio -->
+                        <div class="metric-card">
+                            <div class="metric-icon" style="background: rgba(2, 132, 199, 0.15); color: #0284c7;">
+                                <i data-lucide="receipt"></i>
+                            </div>
+                            <div class="metric-details">
+                                <span class="metric-label">Ticket Promedio</span>
+                                <h3 class="metric-value" style="color: #0284c7;" id="metricas-val-ticket">$0.00</h3>
+                                <span class="metric-subtext" id="metricas-sub-ticket">Gasto medio por venta</span>
+                            </div>
+                        </div>
+
+                        <!-- Unidades Vendidas -->
+                        <div class="metric-card">
+                            <div class="metric-icon" style="background: rgba(16, 185, 129, 0.15); color: #059669;">
+                                <i data-lucide="package-check"></i>
+                            </div>
+                            <div class="metric-details">
+                                <span class="metric-label">Unidades Vendidas</span>
+                                <h3 class="metric-value" style="color: #059669;" id="metricas-val-items">0</h3>
+                                <span class="metric-subtext" id="metricas-sub-items">Repuestos despachados</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Channel Comparison Row: Local vs Mayorista (Row 2) -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; margin-bottom: 20px;">
+                        <!-- Local Channel Performance -->
+                        <div class="dashboard-panel" style="border-top: 4px solid #10b981;">
+                            <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center;">
+                                <h3 class="panel-title" style="color: #10b981; display: flex; align-items: center; gap: 8px;">
+                                    <i data-lucide="store"></i> Canal Local (Mostrador)
+                                </h3>
+                                <span class="badge" id="metricas-local-pct-badge" style="background: rgba(16,185,129,0.15); color: #10b981; font-weight: 700; font-size: 13px;">0% del total</span>
+                            </div>
+                            <div class="panel-body" style="padding: 18px;">
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px;">
+                                    <div style="background: var(--bg-hover); padding: 12px; border-radius: var(--radius-md);">
+                                        <span class="small text-muted" style="display: block; font-weight: 600;">Facturado:</span>
+                                        <strong id="metricas-local-sales" style="font-size: 18px; color: var(--text-main);">$0.00</strong>
+                                        <span class="small text-muted" id="metricas-local-count" style="display: block; font-size: 11px;">0 ventas</span>
+                                    </div>
+                                    <div style="background: var(--bg-hover); padding: 12px; border-radius: var(--radius-md);">
+                                        <span class="small text-muted" style="display: block; font-weight: 600;">Ganancia Neta:</span>
+                                        <strong id="metricas-local-profit" style="font-size: 18px; color: #10b981;">$0.00</strong>
+                                        <span class="small text-muted" id="metricas-local-margin" style="display: block; font-size: 11px;">0% margen</span>
+                                    </div>
+                                </div>
+
+                                <div style="font-size: 13px; line-height: 1.8;">
+                                    <div style="display: flex; justify-content: space-between;">
+                                        <span class="text-muted">Costo mercadería:</span>
+                                        <strong id="metricas-local-cost">$0.00</strong>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between;">
+                                        <span class="text-muted">Ticket promedio:</span>
+                                        <strong id="metricas-local-ticket">$0.00</strong>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between;">
+                                        <span class="text-muted">Unidades vendidas:</span>
+                                        <strong id="metricas-local-items">0 un.</strong>
+                                    </div>
+                                </div>
+
+                                <!-- Progress bar share -->
+                                <div style="margin-top: 14px;">
+                                    <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; margin-bottom: 4px;">
+                                        <span>Participación de ventas:</span>
+                                        <span id="metricas-local-bar-label">0%</span>
+                                    </div>
+                                    <div style="background: var(--border-color); height: 8px; border-radius: 4px; overflow: hidden;">
+                                        <div id="metricas-local-bar" style="background: #10b981; height: 100%; width: 0%; transition: width 0.4s ease;"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Wholesale Channel Performance -->
+                        <div class="dashboard-panel" style="border-top: 4px solid #8b5cf6;">
+                            <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center;">
+                                <h3 class="panel-title" style="color: #8b5cf6; display: flex; align-items: center; gap: 8px;">
+                                    <i data-lucide="warehouse"></i> Canal Mayorista
+                                </h3>
+                                <span class="badge" id="metricas-wholesale-pct-badge" style="background: rgba(139,92,246,0.15); color: #8b5cf6; font-weight: 700; font-size: 13px;">0% del total</span>
+                            </div>
+                            <div class="panel-body" style="padding: 18px;">
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px;">
+                                    <div style="background: var(--bg-hover); padding: 12px; border-radius: var(--radius-md);">
+                                        <span class="small text-muted" style="display: block; font-weight: 600;">Facturado:</span>
+                                        <strong id="metricas-wholesale-sales" style="font-size: 18px; color: var(--text-main);">$0.00</strong>
+                                        <span class="small text-muted" id="metricas-wholesale-count" style="display: block; font-size: 11px;">0 ventas</span>
+                                    </div>
+                                    <div style="background: var(--bg-hover); padding: 12px; border-radius: var(--radius-md);">
+                                        <span class="small text-muted" style="display: block; font-weight: 600;">Ganancia Neta:</span>
+                                        <strong id="metricas-wholesale-profit" style="font-size: 18px; color: #8b5cf6;">$0.00</strong>
+                                        <span class="small text-muted" id="metricas-wholesale-margin" style="display: block; font-size: 11px;">0% margen</span>
+                                    </div>
+                                </div>
+
+                                <div style="font-size: 13px; line-height: 1.8;">
+                                    <div style="display: flex; justify-content: space-between;">
+                                        <span class="text-muted">Costo mercadería:</span>
+                                        <strong id="metricas-wholesale-cost">$0.00</strong>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between;">
+                                        <span class="text-muted">Ticket promedio:</span>
+                                        <strong id="metricas-wholesale-ticket">$0.00</strong>
+                                    </div>
+                                    <div style="display: flex; justify-content: space-between;">
+                                        <span class="text-muted">Unidades vendidas:</span>
+                                        <strong id="metricas-wholesale-items">0 un.</strong>
+                                    </div>
+                                </div>
+
+                                <!-- Progress bar share -->
+                                <div style="margin-top: 14px;">
+                                    <div style="display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; margin-bottom: 4px;">
+                                        <span>Participación de ventas:</span>
+                                        <span id="metricas-wholesale-bar-label">0%</span>
+                                    </div>
+                                    <div style="background: var(--border-color); height: 8px; border-radius: 4px; overflow: hidden;">
+                                        <div id="metricas-wholesale-bar" style="background: #8b5cf6; height: 100%; width: 0%; transition: width 0.4s ease;"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Charts & Payments Row (Row 3) -->
+                    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 18px; margin-bottom: 20px;" class="metricas-charts-grid">
+                        <!-- Evolution Chart -->
+                        <div class="dashboard-panel">
+                            <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center;">
+                                <h3 class="panel-title" id="metricas-chart-title">Evolución en el Período</h3>
+                                <div style="display: flex; gap: 8px;">
+                                    <button type="button" class="btn btn-secondary btn-sm" id="metricas-chart-toggle-btn" onclick="toggleMetricasChartMode()" style="font-size: 11px; padding: 4px 10px;">
+                                        Ver: Local vs Mayorista
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="panel-body" style="padding: 16px;">
+                                <div id="metricas-chart-container" style="min-height: 250px; width: 100%;">
+                                    <!-- Dynamic SVG Trend Chart rendered here -->
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Payment Methods Distribution -->
+                        <div class="dashboard-panel">
+                            <div class="panel-header">
+                                <h3 class="panel-title">Cobros por Método de Pago</h3>
+                            </div>
+                            <div class="panel-body" style="padding: 16px;">
+                                <div id="metricas-payments-container">
+                                    <!-- Payment bars rendered dynamically -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Top Repuestos Ranking Table (Row 4) -->
+                    <div class="dashboard-panel">
+                        <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                            <div>
+                                <h3 class="panel-title">Top Repuestos y Productos de Mayor Rendimiento</h3>
+                                <span class="small text-muted">Productos más vendidos y con mayor ganancia generada en el período</span>
+                            </div>
+                            <div style="display: flex; gap: 6px;">
+                                <button type="button" class="btn btn-secondary btn-sm active-tab" id="metricas-top-by-revenue-btn" onclick="setMetricasTopSort('revenue')">Por Facturación</button>
+                                <button type="button" class="btn btn-secondary btn-sm" id="metricas-top-by-units-btn" onclick="setMetricasTopSort('units')">Por Unidades</button>
+                                <button type="button" class="btn btn-secondary btn-sm" id="metricas-top-by-profit-btn" onclick="setMetricasTopSort('profit')">Por Ganancia</button>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="data-table" id="metricas-top-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 50px;">#</th>
+                                        <th>Producto / Repuesto</th>
+                                        <th>Categoría</th>
+                                        <th class="text-center">Unidades</th>
+                                        <th class="text-right">Facturado</th>
+                                        <th class="text-right">Costo Merc.</th>
+                                        <th class="text-right">Ganancia Neta</th>
+                                        <th class="text-right">Margen</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="metricas-top-table-body">
+                                    <!-- Top products rows rendered dynamically -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
                 <!-- 6. SETTINGS VIEW -->
                 <section id="view-configuracion" class="app-view">
                     <div class="settings-grid">
@@ -1199,6 +1507,11 @@
                                     <div class="form-group">
                                         <label for="set-store-phone">Teléfono de Contacto</label>
                                         <input type="text" id="set-store-phone" value="+54 9 11 5555-1234">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="set-store-hours">Horario de Atención</label>
+                                        <input type="text" id="set-store-hours" placeholder="Ej: Lunes a Sábado: 08:30 a 13:00 y 16:30 a 20:30 hs">
+                                        <span class="small text-muted">Se muestra en la página web de la tienda.</span>
                                     </div>
                                     <div class="form-row">
                                         <div class="form-group col-6">
@@ -1484,12 +1797,65 @@
                                         </button>
                                     </div>
 
-                                    <div class="data-op-card warning-border">
-                                        <h4 class="text-danger">Limpieza Total del Sistema</h4>
-                                        <p class="text-muted small">Borra definitivamente todos los productos, ventas realizadas y clientes registrados en este navegador.</p>
-                                        <button class="btn btn-danger btn-outline w-full" id="data-reset-btn">
-                                            <i data-lucide="alert-octagon"></i> Borrar Todo e Inicializar
+                                    <!-- La "Limpieza Total del Sistema" se movió al Panel SaaS (solo Administrador SaaS) -->
+                                </div>
+
+                                <!-- Respaldo Automático Nocturno -->
+                                <div class="data-op-card" style="margin-top: 20px; border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 16px;">
+                                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px;">
+                                        <div>
+                                            <h4 style="margin: 0 0 4px 0;"><i data-lucide="moon" class="icon-inline text-primary"></i> Respaldo Automático Nocturno (Fin de Día)</h4>
+                                            <p class="text-muted small" style="margin: 0;">Guarda automáticamente una copia completa al final de cada jornada (al llegar la hora nocturna o al hacer el Cierre de Caja).</p>
+                                        </div>
+                                        <span class="badge badge-primary" id="autobackup-status-badge">Activo</span>
+                                    </div>
+
+                                    <div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; margin-bottom: 14px;">
+                                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13.5px; font-weight: 500;">
+                                            <input type="checkbox" id="autobackup-enabled" checked style="width: 16px; height: 16px;">
+                                            Activar respaldo nocturno
+                                        </label>
+
+                                        <div style="display: flex; align-items: center; gap: 8px;">
+                                            <label for="autobackup-time" style="font-size: 13px; color: var(--text-muted); margin: 0;">Hora nocturna:</label>
+                                            <input type="time" id="autobackup-time" value="21:00" style="padding: 6px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); background: var(--input-bg); color: var(--text-color); font-size: 13px;">
+                                        </div>
+
+                                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--text-muted);">
+                                            <input type="checkbox" id="autobackup-autodownload" style="width: 15px; height: 15px;">
+                                            Descargar .json automático si no uso carpeta ni servidor local
+                                        </label>
+                                    </div>
+
+                                    <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px;">
+                                        <button type="button" class="btn btn-primary" id="autobackup-now-btn">
+                                            <i data-lucide="shield-check"></i> Respaldar Ahora
                                         </button>
+                                        <button type="button" class="btn btn-secondary btn-outline" id="autobackup-pick-dir-btn">
+                                            <i data-lucide="folder-open"></i> Elegir Carpeta Automática en PC
+                                        </button>
+                                        <span class="text-muted small" id="autobackup-dir-label">Guardando en historial interno del sistema (y servidor local si está activo)</span>
+                                    </div>
+
+                                    <div class="text-muted small" id="autobackup-last-run" style="margin-bottom: 10px;">
+                                        Último respaldo automático: Sin registros todavía
+                                    </div>
+
+                                    <div class="table-responsive" style="max-height: 220px; overflow-y: auto;">
+                                        <table class="data-table" style="font-size: 13px;">
+                                            <thead>
+                                                <tr>
+                                                    <th>Fecha</th>
+                                                    <th>Origen</th>
+                                                    <th>Productos</th>
+                                                    <th>Ventas</th>
+                                                    <th class="text-center">Acciones</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="autobackup-history-body">
+                                                <tr><td colspan="5" class="text-center text-muted">Cargando historial de respaldos...</td></tr>
+                                            </tbody>
+                                        </table>
                                     </div>
                                 </div>
                             </div>
@@ -1717,13 +2083,13 @@
                 
                 <div class="checkout-form">
                     <div class="form-group">
-                        <label for="checkout-payment-method">Método de Pago</label>
+                        <label for="checkout-payment-method">Método de Pago <span class="text-muted small">(Alt+1 a Alt+5)</span></label>
                         <div class="payment-method-selector" id="checkout-method-selector">
-                            <button class="method-btn active" data-method="cash"><i data-lucide="banknote"></i> Efectivo</button>
-                            <button class="method-btn" data-method="mercadopago"><i data-lucide="qr-code"></i> Mercado Pago</button>
-                            <button class="method-btn" data-method="transfer"><i data-lucide="arrow-left-right"></i> Transferencia</button>
-                            <button class="method-btn" data-method="card"><i data-lucide="credit-card"></i> Tarjeta</button>
-                            <button class="method-btn" data-method="credit"><i data-lucide="notebook-pen"></i> Cuenta Corriente</button>
+                            <button class="method-btn active" data-method="cash" title="Efectivo [Alt+1]"><i data-lucide="banknote"></i> Efectivo <span class="method-shortcut-hint">Alt+1</span></button>
+                            <button class="method-btn" data-method="mercadopago" title="Mercado Pago [Alt+2]"><i data-lucide="qr-code"></i> Mercado Pago <span class="method-shortcut-hint">Alt+2</span></button>
+                            <button class="method-btn" data-method="transfer" title="Transferencia [Alt+3]"><i data-lucide="arrow-left-right"></i> Transferencia <span class="method-shortcut-hint">Alt+3</span></button>
+                            <button class="method-btn" data-method="card" title="Tarjeta [Alt+4]"><i data-lucide="credit-card"></i> Tarjeta <span class="method-shortcut-hint">Alt+4</span></button>
+                            <button class="method-btn" data-method="credit" title="Cuenta Corriente [Alt+5]"><i data-lucide="notebook-pen"></i> Cuenta Corriente <span class="method-shortcut-hint">Alt+5</span></button>
                         </div>
                     </div>
                     
@@ -1768,15 +2134,15 @@
                     <div class="form-group" style="margin-top: 15px; border-top: 1px dashed var(--border-color); padding-top: 15px;">
                         <label class="flex-align-center cursor-pointer" style="gap: 10px; font-weight: 500; user-select: none;">
                             <input type="checkbox" id="checkout-emit-invoice" style="width: 18px; height: 18px; cursor: pointer;">
-                            <span>Emitir Factura Electrónica (ARCA / AFIP)</span>
+                            <span>Emitir Factura Electrónica (ARCA / AFIP) <span class="text-muted small">[Alt+F]</span></span>
                         </label>
                     </div>
                 </div>
             </div>
             <div class="modal-footer">
-                <button class="btn btn-secondary btn-outline" data-close-modal="modal-checkout">Cancelar</button>
+                <button class="btn btn-secondary btn-outline" data-close-modal="modal-checkout">Cancelar [Esc]</button>
                 <button class="btn btn-primary btn-large" id="checkout-confirm-btn" disabled>
-                    <i data-lucide="check-circle-2"></i> Confirmar y Generar Recibo
+                    <i data-lucide="check-circle-2"></i> Confirmar y Generar Recibo [Enter]
                 </button>
             </div>
         </div>
@@ -1810,6 +2176,21 @@
     </div>
 
     <!-- 2.1 FRACTIONAL PRODUCT MODAL (Venta por importe o cantidad) -->
+    <div class="modal-backdrop" id="modal-variant-picker">
+        <div class="modal-box modal-medium">
+            <div class="modal-header">
+                <div>
+                    <h3 class="modal-title" id="variant-picker-product-name">Elegir Talle / Color</h3>
+                    <p style="font-size: 12px; color: var(--text-muted); margin: 2px 0 0 0;" id="variant-picker-subtitle">Seleccione la combinación vendida</p>
+                </div>
+                <button class="btn-icon modal-close-btn" data-close-modal="modal-variant-picker"><i data-lucide="x"></i></button>
+            </div>
+            <div class="modal-body">
+                <div id="variant-picker-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px;"></div>
+            </div>
+        </div>
+    </div>
+
     <div class="modal-backdrop" id="modal-fractional-qty">
         <div class="modal-box modal-medium">
             <div class="modal-header">
@@ -1892,11 +2273,16 @@
                     </div>
                 </div>
             </div>
-            <div class="modal-footer">
-                <button class="btn btn-secondary btn-outline" data-close-modal="modal-fractional-qty">Cancelar</button>
-                <button class="btn btn-primary" id="fractional-confirm-btn">
-                    <i data-lucide="shopping-cart"></i> <span id="fractional-confirm-btn-text">Agregar al Carrito</span>
-                </button>
+            <div class="modal-footer" style="display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                <button class="btn btn-secondary btn-outline" data-close-modal="modal-fractional-qty">Cancelar [Esc]</button>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button class="btn btn-secondary" id="fractional-confirm-btn">
+                        <i data-lucide="shopping-cart"></i> <span id="fractional-confirm-btn-text">Agregar al Carrito</span> [Enter]
+                    </button>
+                    <button class="btn btn-primary" id="fractional-confirm-checkout-btn">
+                        <i data-lucide="credit-card"></i> <span id="fractional-confirm-checkout-text">Agregar y Cobrar</span> [Ctrl+Enter]
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -1926,8 +2312,14 @@
                     </div>
                     <div class="form-row">
                         <div class="form-group col-6">
-                            <label for="prod-sku">SKU / Código Único *</label>
-                            <input type="text" id="prod-sku" required placeholder="Ej. BUJ-NGK-CPR7">
+                            <label for="prod-sku">SKU / Código Único <span style="font-weight: 400; font-size: 11px;">(opcional)</span></label>
+                            <div style="display: flex; gap: 8px; align-items: stretch;">
+                                <input type="text" id="prod-sku" placeholder="Ej. BUJ-NGK-CPR7 (vacío = aleatorio)" style="flex: 1; min-width: 0;">
+                                <button type="button" class="btn btn-secondary" id="btn-generate-sku" title="Generar código aleatorio único" style="padding: 0 12px; white-space: nowrap; flex-shrink: 0;">
+                                    <i data-lucide="shuffle" style="width: 15px; height: 15px;"></i>
+                                    <span>Generar</span>
+                                </button>
+                            </div>
                         </div>
                         <div class="form-group col-6">
                             <label for="prod-category">Categoría *</label>
@@ -1992,6 +2384,44 @@
                                 <input type="checkbox" id="prod-is-fractional" style="width: 16px; height: 16px;">
                                 <span>Producto Fraccionable (permite venta por importe $, fraccionamiento y decimales)</span>
                             </label>
+                        </div>
+                    </div>
+
+                    <div class="form-group" id="variants-section">
+                        <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; cursor: pointer; user-select: none;">
+                            <input type="checkbox" id="prod-has-variants" style="width: 16px; height: 16px;">
+                            <span>Tiene Talles / Colores (indumentaria) — stock por combinación</span>
+                        </label>
+                        <div id="variants-editor" style="display: none; margin-top: 10px; padding: 12px; border: 1px solid var(--border-color, rgba(255,255,255,0.12)); border-radius: 10px;">
+                            <div class="form-row" style="align-items: flex-end;">
+                                <div class="form-group col-4" style="margin-bottom: 0;">
+                                    <label for="variant-new-size">Talle</label>
+                                    <input type="text" id="variant-new-size" placeholder="Ej. M, 42, Único">
+                                </div>
+                                <div class="form-group col-4" style="margin-bottom: 0;">
+                                    <label for="variant-new-color">Color</label>
+                                    <input type="text" id="variant-new-color" placeholder="Ej. Negro">
+                                </div>
+                                <div class="form-group col-2" style="margin-bottom: 0;">
+                                    <label for="variant-new-stock">Stock</label>
+                                    <input type="number" id="variant-new-stock" min="0" step="1" placeholder="0">
+                                </div>
+                                <div class="form-group col-2" style="margin-bottom: 0;">
+                                    <button type="button" class="btn btn-secondary" id="variant-add-btn" style="width: 100%;">
+                                        <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
+                                        <span>Agregar</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <div style="overflow-x: auto; margin-top: 10px;">
+                                <table class="data-table" style="width: 100%;">
+                                    <thead>
+                                        <tr><th>Talle</th><th>Color</th><th style="width: 110px;">Stock</th><th style="width: 50px;"></th></tr>
+                                    </thead>
+                                    <tbody id="variants-table-body"></tbody>
+                                </table>
+                            </div>
+                            <span class="small text-muted" style="display: block; margin-top: 6px;">El Stock Local del producto es la suma de todas las combinaciones. Al vender se pide elegir talle y color.</span>
                         </div>
                     </div>
 
@@ -2115,8 +2545,8 @@
                             </select>
                         </div>
                         <div class="form-group col-6">
-                            <label for="cust-dni">Documento / CUIT *</label>
-                            <input type="text" id="cust-dni" required placeholder="Ej. 30123456">
+                            <label for="cust-dni">Documento / CUIT <span class="text-muted" style="font-weight: normal; font-size: 11px;">(Opcional)</span></label>
+                            <input type="text" id="cust-dni" placeholder="Ej. 30123456">
                         </div>
                     </div>
                     <div class="form-group">
@@ -2153,10 +2583,19 @@
                             <input type="checkbox" id="cust-has-credit" checked style="width: 18px; height: 18px; cursor: pointer;">
                             <span style="color: var(--primary);">Habilitar Venta a Cuenta Corriente (Crédito)</span>
                         </label>
-                        <div class="form-group" style="margin-top: 10px;">
-                            <label for="cust-credit-limit">Límite de Crédito Máximo ($)</label>
-                            <input type="number" id="cust-credit-limit" min="0" step="0.01" placeholder="0.00 (Dejar en 0 para sin límite)">
-                            <span class="small text-muted" style="font-size: 11px;">Monto máximo de deuda permitido en compras a crédito.</span>
+                        <div class="form-row" style="margin-top: 10px;">
+                            <div class="form-group col-6">
+                                <label for="cust-credit-limit">Límite de Crédito ($)</label>
+                                <input type="number" id="cust-credit-limit" min="0" step="0.01" placeholder="0.00 (0 = sin límite)">
+                                <span class="small text-muted" style="font-size: 11px;">Monto máx. de deuda permitido.</span>
+                            </div>
+                            <div class="form-group col-6">
+                                <label for="cust-initial-debt" style="color: var(--danger); font-weight: 700;">
+                                    Monto que Debe / Deuda ($)
+                                </label>
+                                <input type="number" id="cust-initial-debt" step="0.01" value="0.00" placeholder="0.00" style="font-weight: 700; color: var(--danger);">
+                                <span class="small text-muted" style="font-size: 11px;">Saldo deudor inicial o actual.</span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -2262,7 +2701,7 @@
                     <i data-lucide="slash"></i> Anular Venta
                 </button>
                 <div class="flex-align-center" style="gap: 8px; margin-left: auto;">
-                    <button class="btn btn-secondary btn-outline" data-close-modal="modal-receipt">Cerrar</button>
+                    <button class="btn btn-secondary btn-outline" data-close-modal="modal-receipt">Cerrar [Esc]</button>
                     <button class="btn btn-primary" id="receipt-print-btn">
                         <i data-lucide="printer"></i> Imprimir [F9]
                     </button>
@@ -2905,10 +3344,10 @@
                         <i data-lucide="plus"></i> Añadir Repuesto Manual
                     </button>
                     
-                    <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; user-select: none;">
-                        <input type="checkbox" id="staging-register-cash-outflow" checked>
-                        <span>Registrar egreso automático en <strong>Caja Chica</strong> por el total de la compra</span>
-                    </label>
+                    <span class="small text-muted" style="display: flex; align-items: center; gap: 6px;">
+                        <i data-lucide="info" style="width: 14px; height: 14px; color: var(--primary);"></i>
+                        <span>Esta carga solo actualiza el stock. Los ingresos y egresos de dinero se registran manualmente en <strong>Caja</strong>.</span>
+                    </span>
                 </div>
             </div>
 
@@ -2932,13 +3371,63 @@
         </div>
     </div>
 
-    <!-- Supabase JS SDK -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- 12. POS KEYBOARD SHORTCUTS HELP MODAL -->
+    <div class="modal-backdrop" id="modal-pos-shortcuts">
+        <div class="modal-box modal-medium">
+            <div class="modal-header">
+                <h3 class="modal-title" style="display: flex; align-items: center; gap: 8px;">
+                    <i data-lucide="keyboard" style="width: 20px; height: 20px; color: var(--primary);"></i>
+                    Teclas Rápidas del Punto de Venta (POS)
+                </h3>
+                <button class="btn-icon modal-close-btn" data-close-modal="modal-pos-shortcuts"><i data-lucide="x"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="shortcuts-grid">
+                    <div class="shortcuts-group">
+                        <h4 class="shortcuts-group-title">Búsqueda y Carrito</h4>
+                        <div class="shortcut-row"><span>Enfocar buscador de productos</span><kbd class="shortcut-kbd">F2</kbd></div>
+                        <div class="shortcut-row"><span>Navegar resultados encontrados</span><kbd class="shortcut-kbd">↑ / ↓</kbd></div>
+                        <div class="shortcut-row"><span>Agregar producto seleccionado</span><kbd class="shortcut-kbd">Enter</kbd></div>
+                        <div class="shortcut-row"><span>Agregar y pasar directo a Cobro</span><kbd class="shortcut-kbd">Ctrl + Enter</kbd></div>
+                        <div class="shortcut-row"><span>Carga rápida fraccionado / cantidad</span><kbd class="shortcut-kbd">valor * código</kbd></div>
+                        <div class="shortcut-row"><span>Limpiar búsqueda / Cerrar ventana</span><kbd class="shortcut-kbd">Esc</kbd></div>
+                        <div class="shortcut-row"><span>Seleccionar cliente</span><kbd class="shortcut-kbd">F3</kbd></div>
+                        <div class="shortcut-row"><span>Alternar Minorista / Mayorista</span><kbd class="shortcut-kbd">F4</kbd></div>
+                        <div class="shortcut-row"><span>Aplicar descuento</span><kbd class="shortcut-kbd">F6</kbd></div>
+                        <div class="shortcut-row"><span>Editar cantidad del último ítem</span><kbd class="shortcut-kbd">F7</kbd></div>
+                        <div class="shortcut-row"><span>Vaciar carrito</span><kbd class="shortcut-kbd">F10</kbd></div>
+                    </div>
+                    <div class="shortcuts-group">
+                        <h4 class="shortcuts-group-title">Cobro y Comprobante</h4>
+                        <div class="shortcut-row"><span>Abrir pantalla de Cobro</span><kbd class="shortcut-kbd">F8</kbd></div>
+                        <div class="shortcut-row"><span>Método: Efectivo</span><kbd class="shortcut-kbd">Alt + 1</kbd></div>
+                        <div class="shortcut-row"><span>Método: Mercado Pago</span><kbd class="shortcut-kbd">Alt + 2</kbd></div>
+                        <div class="shortcut-row"><span>Método: Transferencia</span><kbd class="shortcut-kbd">Alt + 3</kbd></div>
+                        <div class="shortcut-row"><span>Método: Tarjeta</span><kbd class="shortcut-kbd">Alt + 4</kbd></div>
+                        <div class="shortcut-row"><span>Método: Cuenta Corriente</span><kbd class="shortcut-kbd">Alt + 5</kbd></div>
+                        <div class="shortcut-row"><span>Cargar monto exacto (Efectivo)</span><kbd class="shortcut-kbd">Alt + E</kbd></div>
+                        <div class="shortcut-row"><span>Activar Factura ARCA / AFIP</span><kbd class="shortcut-kbd">Alt + F</kbd></div>
+                        <div class="shortcut-row"><span>Confirmar venta</span><kbd class="shortcut-kbd">Enter</kbd></div>
+                        <div class="shortcut-row"><span>Imprimir recibo</span><kbd class="shortcut-kbd">F9</kbd></div>
+                    </div>
+                </div>
+                <p class="small text-muted" style="margin-top: 14px; margin-bottom: 0;">
+                    💡 <strong>Fraccionados rápidos:</strong> Escribe <code>2000 * aceite</code> (por $) o <code>0.5 * aceite</code> (por fracción) y pulsa <strong>Enter</strong> para cargar directo al carrito, o <strong>Ctrl+Enter</strong> para ir directo a Cobrar.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" data-close-modal="modal-pos-shortcuts">Entendido [Esc]</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Supabase JS SDK (Local bundle for offline support) -->
+    <script src="supabase.min.js"></script>
     <script src="supabase-config.js"></script>
 
     <!-- Application Script Files -->
     <script src="components.js?v=20261123_2"></script>
     <script src="fiscal.js?v=20261123_2"></script>
-    <script src="app.js?v=20261123_2"></script>
+    <script src="app.js?v=20261127_2"></script>
 </body>
 </html>
