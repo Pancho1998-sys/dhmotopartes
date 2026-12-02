@@ -1,8 +1,8 @@
 {
-  "version": "2026.12.2",
-  "url": "https://github.com/Pancho1998-sys/dhmotopartes/releases/download/v2026.12.2/DHMotopartes-Server.exe",
-  "sha256": "adc935c4eec9b4f2b38e426a3d16a749a622244cb46c90b8f8cd497b5010401c",
-  "notes": "Actualizacion automatica, aviso si no se guarda en la nube, sincronizacion entre PCs y seguridad para cajeros",
+  "version": "2026.12.3",
+  "url": "https://github.com/Pancho1998-sys/dhmotopartes/releases/download/v2026.12.3/DHMotopartes-Server.exe",
+  "sha256": "15f36c452f25c2c5287ba376349bd8ea2cac3d5b1b337bb241e0ccf0495c75d4",
+  "notes": "Corrige inventario vacio cuando el navegador se queda sin espacio (varias tiendas en la misma PC)",
   "signed": false,
-  "publishedAt": "2026-12-02T05:30:58.681Z"
+  "publishedAt": "2026-12-02T06:05:31.945Z"
 }
