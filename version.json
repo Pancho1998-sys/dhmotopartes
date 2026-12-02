@@ -1,8 +1,8 @@
 {
-  "version": "2026.12.3",
-  "url": "https://github.com/Pancho1998-sys/dhmotopartes/releases/download/v2026.12.3/DHMotopartes-Server.exe",
-  "sha256": "15f36c452f25c2c5287ba376349bd8ea2cac3d5b1b337bb241e0ccf0495c75d4",
-  "notes": "Corrige inventario vacio cuando el navegador se queda sin espacio (varias tiendas en la misma PC)",
+  "version": "2026.12.4",
+  "url": "https://github.com/Pancho1998-sys/dhmotopartes/releases/download/v2026.12.4/DHMotopartes-Server.exe",
+  "sha256": "9faf73c7f8455a95ce2cc8457c04ff31d758aa8ae90e1947be8b6315cd3e3d5c",
+  "notes": "Autorizacion del administrador para que el cajero cree, edite o elimine productos; codigo por empresa desde el Panel SaaS",
   "signed": false,
-  "publishedAt": "2026-12-02T06:05:31.945Z"
+  "publishedAt": "2026-12-02T06:50:01.667Z"
 }
