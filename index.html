@@ -10,9 +10,9 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Lucide Icons (Local bundle for offline support) -->
-    <script src="lucide.min.js?v=d211773356"></script>
+    <script src="lucide.min.js?v=a122780069"></script>
     <!-- SheetJS for Excel import/export (loaded dynamically when needed) -->
-    <link rel="stylesheet" href="style.css?v=d4f43da396">
+    <link rel="stylesheet" href="style.css?v=3e9cc80bdc">
     <!-- Dynamic custom styles for SaaS branding -->
     <style id="custom-brand-styles"></style>
 </head>
@@ -2088,13 +2088,14 @@
                 
                 <div class="checkout-form">
                     <div class="form-group">
-                        <label for="checkout-payment-method">Método de Pago <span class="text-muted small">(Alt+1 a Alt+5)</span></label>
+                        <label for="checkout-payment-method">Método de Pago <span class="text-muted small">(Alt+1 a Alt+6)</span></label>
                         <div class="payment-method-selector" id="checkout-method-selector">
                             <button class="method-btn active" data-method="cash" title="Efectivo [Alt+1]"><i data-lucide="banknote"></i> Efectivo <span class="method-shortcut-hint">Alt+1</span></button>
                             <button class="method-btn" data-method="mercadopago" title="Mercado Pago [Alt+2]"><i data-lucide="qr-code"></i> Mercado Pago <span class="method-shortcut-hint">Alt+2</span></button>
                             <button class="method-btn" data-method="transfer" title="Transferencia [Alt+3]"><i data-lucide="arrow-left-right"></i> Transferencia <span class="method-shortcut-hint">Alt+3</span></button>
                             <button class="method-btn" data-method="card" title="Tarjeta [Alt+4]"><i data-lucide="credit-card"></i> Tarjeta <span class="method-shortcut-hint">Alt+4</span></button>
                             <button class="method-btn" data-method="credit" title="Cuenta Corriente [Alt+5]"><i data-lucide="notebook-pen"></i> Cuenta Corriente <span class="method-shortcut-hint">Alt+5</span></button>
+                            <button class="method-btn" data-method="mixed" title="Pago Mixto [Alt+6]"><i data-lucide="layers"></i> Pago Mixto <span class="method-shortcut-hint">Alt+6</span></button>
                         </div>
                     </div>
                     
@@ -2111,6 +2112,45 @@
                         <div class="change-return-box" id="change-return-container">
                             <span>Cambio a devolver:</span>
                             <span class="change-value text-success" id="checkout-change-display">$0.00</span>
+                        </div>
+                    </div>
+
+                    <div id="checkout-mixed-inputs" class="mixed-payment-container" style="display: none;">
+                        <div class="mixed-payment-header">
+                            <span class="mixed-payment-title">Desglose de Pago Mixto</span>
+                            <div class="mixed-payment-actions">
+                                <button type="button" class="btn btn-secondary btn-sm" id="mixed-split-half-btn" title="Dividir exactamente 50% y 50%">
+                                    <i data-lucide="divide" style="width: 13px; height: 13px;"></i> Mitad y Mitad
+                                </button>
+                                <button type="button" class="btn btn-secondary btn-sm" id="mixed-add-row-btn" title="Agregar otro medio de pago">
+                                    <i data-lucide="plus" style="width: 13px; height: 13px;"></i> Agregar medio
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="checkout-mixed-rows" class="mixed-payment-rows">
+                            <!-- Rows rendered dynamically -->
+                        </div>
+
+                        <div id="checkout-mixed-cash-helper" class="mixed-cash-helper" style="display: none;">
+                            <div class="mixed-cash-helper-input-wrap">
+                                <label for="checkout-mixed-cash-received">Efectivo entregado (opcional, para vuelto)</label>
+                                <input type="number" id="checkout-mixed-cash-received" placeholder="Exacto" min="0" step="0.01">
+                            </div>
+                            <div class="mixed-cash-helper-change">
+                                <span>Cambio:</span>
+                                <strong id="checkout-mixed-change-display" class="text-success">$0.00</strong>
+                            </div>
+                        </div>
+
+                        <div class="mixed-summary-bar" id="checkout-mixed-summary">
+                            <div>
+                                <span class="text-muted small">Total asignado:</span>
+                                <strong id="checkout-mixed-assigned">$0.00</strong>
+                            </div>
+                            <div id="checkout-mixed-status" class="mixed-status-badge text-danger">
+                                Falta asignar: $0.00
+                            </div>
                         </div>
                     </div>
 
@@ -3410,6 +3450,7 @@
                         <div class="shortcut-row"><span>Método: Transferencia</span><kbd class="shortcut-kbd">Alt + 3</kbd></div>
                         <div class="shortcut-row"><span>Método: Tarjeta</span><kbd class="shortcut-kbd">Alt + 4</kbd></div>
                         <div class="shortcut-row"><span>Método: Cuenta Corriente</span><kbd class="shortcut-kbd">Alt + 5</kbd></div>
+                        <div class="shortcut-row"><span>Método: Pago Mixto</span><kbd class="shortcut-kbd">Alt + 6</kbd></div>
                         <div class="shortcut-row"><span>Cargar monto exacto (Efectivo)</span><kbd class="shortcut-kbd">Alt + E</kbd></div>
                         <div class="shortcut-row"><span>Activar Factura ARCA / AFIP</span><kbd class="shortcut-kbd">Alt + F</kbd></div>
                         <div class="shortcut-row"><span>Confirmar venta</span><kbd class="shortcut-kbd">Enter</kbd></div>
@@ -3480,30 +3521,30 @@
     </div>
 
     <!-- Supabase JS SDK (Local bundle for offline support) -->
-    <script src="supabase.min.js?v=d2bca7a905"></script>
-    <script src="supabase-config.js?v=7a6cc7b8ef"></script>
+    <script src="supabase.min.js?v=8c186ccd56"></script>
+    <script src="supabase-config.js?v=7c6b2238cf"></script>
 
     <!-- Application Script Files -->
-    <script src="components.js?v=3695ff7412"></script>
-    <script src="fiscal.js?v=75daa88de5"></script>
+    <script src="components.js?v=ce45f74806"></script>
+    <script src="fiscal.js?v=8fdb0d703e"></script>
     <!-- Lógica del sistema, dividida por módulos (se cargan en este orden) -->
-    <script src="js/01-nucleo.js?v=d98659eee7"></script>
-    <script src="js/02-inicio-y-sincronizacion.js?v=576a6c06f5"></script>
-    <script src="js/03-interfaz-general.js?v=037911b83a"></script>
-    <script src="js/04-dashboard.js?v=0af61145f3"></script>
-    <script src="js/05-punto-de-venta.js?v=da1acb6506"></script>
-    <script src="js/06-inventario.js?v=84a88442c7"></script>
-    <script src="js/07-clientes-y-proveedores.js?v=4d3f1c52cd"></script>
-    <script src="js/08-historial-de-ventas.js?v=63dd6bf345"></script>
-    <script src="js/09-configuracion-y-catalogo.js?v=e1fd8c60ff"></script>
-    <script src="js/10-caja.js?v=1a82d89d25"></script>
-    <script src="js/11-metricas.js?v=77eff91e05"></script>
-    <script src="js/12-importacion-excel.js?v=986f0c3c55"></script>
-    <script src="js/13-recepcion-con-ia.js?v=82cde6d8f7"></script>
-    <script src="js/14-cajeros-y-panel-saas.js?v=d58e3c2a75"></script>
-    <script src="js/15-carrito-catalogo.js?v=7a35632c69"></script>
-    <script src="js/16-talles-y-combos.js?v=b31bc4e64f"></script>
-    <script src="js/17-reportes.js?v=9778237bc2"></script>
-    <script src="js/18-respaldos-y-actualizacion.js?v=ba73ecd56e"></script>
+    <script src="js/01-nucleo.js?v=93d6c055c7"></script>
+    <script src="js/02-inicio-y-sincronizacion.js?v=ff360c5821"></script>
+    <script src="js/03-interfaz-general.js?v=6f6e6015a3"></script>
+    <script src="js/04-dashboard.js?v=551ecaa5ba"></script>
+    <script src="js/05-punto-de-venta.js?v=5ffa800f54"></script>
+    <script src="js/06-inventario.js?v=8dd837bd4b"></script>
+    <script src="js/07-clientes-y-proveedores.js?v=658dec1e24"></script>
+    <script src="js/08-historial-de-ventas.js?v=685494496c"></script>
+    <script src="js/09-configuracion-y-catalogo.js?v=838b287b38"></script>
+    <script src="js/10-caja.js?v=ca084c27ce"></script>
+    <script src="js/11-metricas.js?v=3a0a54c97e"></script>
+    <script src="js/12-importacion-excel.js?v=9c74d07c5f"></script>
+    <script src="js/13-recepcion-con-ia.js?v=be27ae1afa"></script>
+    <script src="js/14-cajeros-y-panel-saas.js?v=0b3db57607"></script>
+    <script src="js/15-carrito-catalogo.js?v=b8224855e4"></script>
+    <script src="js/16-talles-y-combos.js?v=a9c9f68d5c"></script>
+    <script src="js/17-reportes.js?v=049c703658"></script>
+    <script src="js/18-respaldos-y-actualizacion.js?v=2e086c6e7d"></script>
 </body>
 </html>

@@ -1954,6 +1954,154 @@ textarea:focus {
     font-family: var(--font-title);
 }
 
+/* Mixed / Split Payment Checkout */
+.mixed-payment-container {
+    margin-top: 12px;
+    padding: 14px;
+    border-radius: var(--radius-md);
+    background-color: rgba(99, 102, 241, 0.04);
+    border: 1px solid var(--border-color);
+}
+
+.mixed-payment-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.mixed-payment-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+.mixed-payment-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.mixed-payment-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.mixed-payment-row {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr auto auto;
+    gap: 8px;
+    align-items: center;
+}
+
+.mixed-method-select,
+.mixed-amount-input {
+    height: 38px;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-input);
+    color: var(--text-main);
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+.mixed-amount-input {
+    text-align: right;
+    font-family: var(--font-title);
+    font-size: 15px;
+}
+
+.mixed-fill-rest-btn {
+    height: 38px;
+    padding: 0 10px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.mixed-remove-btn {
+    width: 34px;
+    height: 38px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--danger);
+}
+
+.mixed-cash-helper {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background-color: rgba(16, 185, 129, 0.06);
+    border: 1px dashed rgba(16, 185, 129, 0.4);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.mixed-cash-helper-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 220px;
+}
+
+.mixed-cash-helper-input-wrap label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin: 0;
+}
+
+.mixed-cash-helper-input-wrap input {
+    width: 115px;
+    height: 32px;
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+    background-color: var(--bg-input);
+    color: var(--text-main);
+    font-weight: 700;
+    text-align: right;
+}
+
+.mixed-cash-helper-change {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+}
+
+.mixed-summary-bar {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border-color);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 13.5px;
+}
+
+.mixed-status-badge {
+    font-weight: 700;
+    font-size: 13px;
+}
+
+@media (max-width: 560px) {
+    .mixed-payment-row {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
 /* ==========================================================================
    Ticket / Receipt Print Layout
    ========================================================================== */

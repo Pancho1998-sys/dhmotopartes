@@ -315,11 +315,32 @@ function renderReceipt(sale, settings) {
             <hr class="ticket-divider" style="margin-top: 12px;">
             
             <div class="ticket-info" style="margin-top: 6px;">
-                <div><strong>Método de Pago:</strong> ${getPaymentMethodLabel(sale.paymentMethod)}</div>
-                ${sale.paymentMethod === 'cash' ? `
-                    <div><strong>Efectivo Recibido:</strong> ${currency}${sale.amountReceived.toFixed(2)}</div>
-                    <div><strong>Cambio Entregado:</strong> ${currency}${sale.changeReturned.toFixed(2)}</div>
-                ` : ''}
+                ${(() => {
+                    const payments = getSalePayments(sale);
+                    const isMixed = sale.paymentMethod === 'mixed' || payments.length > 1;
+                    if (isMixed && payments.length > 0) {
+                        const hasCash = payments.some(p => p.method === 'cash');
+                        const changeVal = Number(sale.changeReturned) || 0;
+                        const cashReceivedVal = Number(sale.cashReceived !== undefined ? sale.cashReceived : sale.amountReceived) || 0;
+                        return `
+                            <div><strong>Método de Pago:</strong> Pago Mixto</div>
+                            <div style="margin: 3px 0 4px 0; padding-left: 8px; border-left: 2px solid #999;">
+                                ${payments.map(p => `<div>• ${getPaymentMethodLabel(p.method)}: ${currency}${p.amount.toFixed(2)}</div>`).join('')}
+                            </div>
+                            ${hasCash && changeVal > 0 ? `
+                                <div><strong>Efectivo Recibido:</strong> ${currency}${cashReceivedVal.toFixed(2)}</div>
+                                <div><strong>Cambio Entregado:</strong> ${currency}${changeVal.toFixed(2)}</div>
+                            ` : ''}
+                        `;
+                    }
+                    return `
+                        <div><strong>Método de Pago:</strong> ${getPaymentMethodLabel(sale.paymentMethod)}</div>
+                        ${sale.paymentMethod === 'cash' ? `
+                            <div><strong>Efectivo Recibido:</strong> ${currency}${(Number(sale.amountReceived) || 0).toFixed(2)}</div>
+                            <div><strong>Cambio Entregado:</strong> ${currency}${(Number(sale.changeReturned) || 0).toFixed(2)}</div>
+                        ` : ''}
+                    `;
+                })()}
             </div>
             
             ${(() => {
@@ -355,6 +376,20 @@ function renderReceipt(sale, settings) {
     `;
 }
 
+function getSalePayments(sale) {
+    if (!sale) return [];
+    if (Array.isArray(sale.payments) && sale.payments.length > 0) {
+        return sale.payments
+            .map(p => ({
+                method: p.method === 'mp' ? 'mercadopago' : (p.method || 'cash'),
+                amount: Number(p.amount) || 0
+            }))
+            .filter(p => p.amount > 0);
+    }
+    const pm = sale.paymentMethod === 'mp' ? 'mercadopago' : (sale.paymentMethod || 'cash');
+    return [{ method: pm, amount: Number(sale.total) || 0 }];
+}
+
 function getPaymentMethodLabel(method, short = false) {
     switch (method) {
         case 'cash': return 'Efectivo';
@@ -364,11 +399,28 @@ function getPaymentMethodLabel(method, short = false) {
         case 'mp':
             return 'Mercado Pago';
         case 'credit': return short ? 'Cta. Cte.' : 'Cuenta Corriente';
+        case 'mixed': return short ? 'Mixto' : 'Pago Mixto';
         default: return method || 'Otro';
     }
 }
+
+function getSalePaymentLabel(sale, short = false, currency = '$') {
+    if (!sale) return 'Otro';
+    const payments = getSalePayments(sale);
+    if (sale.paymentMethod === 'mixed' || payments.length > 1) {
+        if (payments.length === 0) return getPaymentMethodLabel('mixed', short);
+        if (short) {
+            return payments.map(p => getPaymentMethodLabel(p.method, true)).join(' + ');
+        }
+        return `Pago Mixto (${payments.map(p => `${getPaymentMethodLabel(p.method, true)}: ${currency}${p.amount.toFixed(2)}`).join(' + ')})`;
+    }
+    return getPaymentMethodLabel(sale.paymentMethod, short);
+}
+
 if (typeof window !== 'undefined') {
+    window.getSalePayments = getSalePayments;
     window.getPaymentMethodLabel = getPaymentMethodLabel;
+    window.getSalePaymentLabel = getSalePaymentLabel;
 }
 
 /**
