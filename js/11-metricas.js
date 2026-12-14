@@ -162,14 +162,20 @@ function calcSalesPerformance(salesList) {
         }
         totalCost += saleCost;
 
-        const pm = (s.paymentMethod === 'mp' ? 'mercadopago' : s.paymentMethod) || 'cash';
-        if (payments[pm] !== undefined) {
-            payments[pm] += s.total || 0;
-            paymentCounts[pm] = (paymentCounts[pm] || 0) + 1;
-        } else {
-            payments['cash'] += s.total || 0;
-            paymentCounts['cash'] = (paymentCounts['cash'] || 0) + 1;
-        }
+        const parts = typeof getSalePayments === 'function'
+            ? getSalePayments(s)
+            : [{ method: (s.paymentMethod === 'mp' ? 'mercadopago' : s.paymentMethod) || 'cash', amount: s.total || 0 }];
+
+        parts.forEach(p => {
+            const pm = (p.method === 'mp' ? 'mercadopago' : p.method) || 'cash';
+            if (payments[pm] !== undefined) {
+                payments[pm] += p.amount || 0;
+                paymentCounts[pm] = (paymentCounts[pm] || 0) + 1;
+            } else {
+                payments['cash'] += p.amount || 0;
+                paymentCounts['cash'] = (paymentCounts['cash'] || 0) + 1;
+            }
+        });
     });
 
     const totalProfit = Math.max(0, totalSales - totalCost);

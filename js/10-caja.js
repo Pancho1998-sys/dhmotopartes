@@ -150,37 +150,66 @@ function getShiftMetrics(cajaType = currentCashScope) {
 
     const completedSales = shiftSales.filter(s => s.status === 'completed');
 
-    // 1. Efectivo
-    const cashSalesList = completedSales.filter(s => s.paymentMethod === 'cash');
-    const cashSales = cashSalesList.reduce((sum, s) => sum + s.total, 0);
-    const cashSalesCount = cashSalesList.length;
-    const voidsTotal = shiftSales.filter(s => s.paymentMethod === 'cash' && s.status === 'voided').reduce((sum, s) => sum + s.total, 0);
+    const resolvePayments = (s) => typeof getSalePayments === 'function'
+        ? getSalePayments(s)
+        : [{ method: s.paymentMethod === 'mp' ? 'mercadopago' : (s.paymentMethod || 'cash'), amount: Number(s.total) || 0 }];
 
-    // 2. Transferencias Bancarias
-    const transferSalesList = completedSales.filter(s => s.paymentMethod === 'transfer');
-    const transferSales = transferSalesList.reduce((sum, s) => sum + s.total, 0);
-    const transferSalesCount = transferSalesList.length;
+    let cashSales = 0;
+    let cashSalesCount = 0;
+    let transferSales = 0;
+    let transferSalesCount = 0;
+    let mpSales = 0;
+    let mpSalesCount = 0;
+    let cardSales = 0;
+    let cardSalesCount = 0;
+    let creditSales = 0;
+    let creditSalesCount = 0;
 
-    // 3. Mercado Pago
-    const mpSalesList = completedSales.filter(s => s.paymentMethod === 'mercadopago' || s.paymentMethod === 'mp');
-    const mpSales = mpSalesList.reduce((sum, s) => sum + s.total, 0);
-    const mpSalesCount = mpSalesList.length;
+    completedSales.forEach(s => {
+        const parts = resolvePayments(s);
+        let hasCash = false, hasTransfer = false, hasMp = false, hasCard = false, hasCredit = false;
+        parts.forEach(p => {
+            if (p.method === 'cash') {
+                cashSales += p.amount;
+                hasCash = true;
+            } else if (p.method === 'transfer') {
+                transferSales += p.amount;
+                hasTransfer = true;
+            } else if (p.method === 'mercadopago' || p.method === 'mp') {
+                mpSales += p.amount;
+                hasMp = true;
+            } else if (p.method === 'card') {
+                cardSales += p.amount;
+                hasCard = true;
+            } else if (p.method === 'credit') {
+                creditSales += p.amount;
+                hasCredit = true;
+            }
+        });
+        if (hasCash) cashSalesCount++;
+        if (hasTransfer) transferSalesCount++;
+        if (hasMp) mpSalesCount++;
+        if (hasCard) cardSalesCount++;
+        if (hasCredit) creditSalesCount++;
+    });
 
-    // 4. Tarjetas Débito / Crédito
-    const cardSalesList = completedSales.filter(s => s.paymentMethod === 'card');
-    const cardSales = cardSalesList.reduce((sum, s) => sum + s.total, 0);
-    const cardSalesCount = cardSalesList.length;
-
-    // 5. Cuenta Corriente
-    const creditSalesList = completedSales.filter(s => s.paymentMethod === 'credit');
-    const creditSales = creditSalesList.reduce((sum, s) => sum + s.total, 0);
-    const creditSalesCount = creditSalesList.length;
+    const voidsTotal = shiftSales
+        .filter(s => s.status === 'voided')
+        .reduce((sum, s) => {
+            const cashPart = resolvePayments(s)
+                .filter(p => p.method === 'cash')
+                .reduce((pSum, p) => pSum + p.amount, 0);
+            return sum + cashPart;
+        }, 0);
 
     // Totales Digitales y Generales
     const digitalTotal = transferSales + mpSales + cardSales;
-    const otherSales = completedSales
-        .filter(s => s.paymentMethod !== 'cash')
-        .reduce((sum, s) => sum + s.total, 0);
+    const otherSales = completedSales.reduce((sum, s) => {
+        const nonCash = resolvePayments(s)
+            .filter(p => p.method !== 'cash')
+            .reduce((pSum, p) => pSum + p.amount, 0);
+        return sum + nonCash;
+    }, 0);
     const grandTotal = cashSales + otherSales;
 
     // Filter cash movements in current shift for this specific caja
@@ -963,32 +992,46 @@ function compileAllCashMovements(shiftStartIso, cajaScope = currentCashScope) {
             }
 
             if (s.status === 'completed') {
-                let mType = 'sale';
-                let mConcept = `Venta en Efectivo (Folio: ${s.id})`;
-                if (s.paymentMethod === 'transfer') {
-                    mType = 'sale_transfer';
-                    mConcept = `Venta Transferencia Bancaria (Folio: ${s.id})`;
-                } else if (s.paymentMethod === 'mercadopago' || s.paymentMethod === 'mp') {
-                    mType = 'sale_mp';
-                    mConcept = `Venta Mercado Pago (Folio: ${s.id})`;
-                } else if (s.paymentMethod === 'card') {
-                    mType = 'sale_card';
-                    mConcept = `Venta con Tarjeta (Folio: ${s.id})`;
-                } else if (s.paymentMethod === 'credit') {
-                    mType = 'sale_credit';
-                    mConcept = `Venta Cuenta Corriente (Folio: ${s.id})`;
-                }
-                movements.push({
-                    id: s.id,
-                    date: s.date,
-                    cajaType: sCaja,
-                    type: mType,
-                    amount: s.total,
-                    concept: mConcept,
-                    notes: `Cliente: ${s.customerName || 'Consumidor Final'}`
+                const currency = (state.settings && state.settings.currency) || '$';
+                const parts = typeof getSalePayments === 'function'
+                    ? getSalePayments(s)
+                    : [{ method: s.paymentMethod === 'mp' ? 'mercadopago' : (s.paymentMethod || 'cash'), amount: Number(s.total) || 0 }];
+                const isMixed = parts.length > 1 || s.paymentMethod === 'mixed';
+                const mixSuffix = isMixed ? ` - Pago Mixto` : '';
+                const notesStr = isMixed
+                    ? `Cliente: ${s.customerName || 'Consumidor Final'} (Total venta: ${currency}${(Number(s.total) || 0).toFixed(2)})`
+                    : `Cliente: ${s.customerName || 'Consumidor Final'}`;
+
+                parts.forEach(p => {
+                    let mType = 'sale';
+                    let mConcept = `Venta en Efectivo (Folio: ${s.id}${mixSuffix})`;
+                    if (p.method === 'transfer') {
+                        mType = 'sale_transfer';
+                        mConcept = `Venta Transferencia Bancaria (Folio: ${s.id}${mixSuffix})`;
+                    } else if (p.method === 'mercadopago' || p.method === 'mp') {
+                        mType = 'sale_mp';
+                        mConcept = `Venta Mercado Pago (Folio: ${s.id}${mixSuffix})`;
+                    } else if (p.method === 'card') {
+                        mType = 'sale_card';
+                        mConcept = `Venta con Tarjeta (Folio: ${s.id}${mixSuffix})`;
+                    } else if (p.method === 'credit') {
+                        mType = 'sale_credit';
+                        mConcept = `Venta Cuenta Corriente (Folio: ${s.id}${mixSuffix})`;
+                    }
+                    movements.push({
+                        id: s.id,
+                        date: s.date,
+                        cajaType: sCaja,
+                        type: mType,
+                        amount: p.amount,
+                        concept: mConcept,
+                        notes: notesStr
+                    });
                 });
             } else if (s.status === 'voided') {
-                const methodLabel = typeof getPaymentMethodLabel === 'function' ? getPaymentMethodLabel(s.paymentMethod) : (s.paymentMethod || 'Venta');
+                const methodLabel = typeof getSalePaymentLabel === 'function'
+                    ? getSalePaymentLabel(s, true)
+                    : (typeof getPaymentMethodLabel === 'function' ? getPaymentMethodLabel(s.paymentMethod) : (s.paymentMethod || 'Venta'));
                 movements.push({
                     id: s.id,
                     date: s.date,

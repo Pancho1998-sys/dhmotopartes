@@ -240,13 +240,27 @@ function renderReports() {
 
         if (!selectedCategory || hasMatchedItem) {
             transactionCount += 1;
-            const method = sale.paymentMethod || 'cash';
-            if (!paymentMap[method]) {
-                paymentMap[method] = { total: 0, count: 0 };
+            const saleTotal = Number(sale.total) || saleMatchedRevenue;
+            const paymentAmount = selectedCategory ? saleMatchedRevenue : saleTotal;
+            const parts = typeof getSalePayments === 'function'
+                ? getSalePayments(sale)
+                : [{ method: sale.paymentMethod || 'cash', amount: saleTotal }];
+
+            if (selectedCategory && saleTotal > 0 && parts.length > 1) {
+                parts.forEach(p => {
+                    const method = p.method || 'cash';
+                    if (!paymentMap[method]) paymentMap[method] = { total: 0, count: 0 };
+                    paymentMap[method].total += paymentAmount * (p.amount / saleTotal);
+                    paymentMap[method].count += 1;
+                });
+            } else {
+                parts.forEach(p => {
+                    const method = p.method || 'cash';
+                    if (!paymentMap[method]) paymentMap[method] = { total: 0, count: 0 };
+                    paymentMap[method].total += parts.length > 1 ? p.amount : paymentAmount;
+                    paymentMap[method].count += 1;
+                });
             }
-            const paymentAmount = selectedCategory ? saleMatchedRevenue : (Number(sale.total) || saleMatchedRevenue);
-            paymentMap[method].total += paymentAmount;
-            paymentMap[method].count += 1;
         }
     });
 

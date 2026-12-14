@@ -408,6 +408,20 @@ function setupEventListeners() {
         }
     });
 
+    // Mixed Payment Listeners
+    const mixedSplitHalfBtn = document.getElementById('mixed-split-half-btn');
+    if (mixedSplitHalfBtn) {
+        mixedSplitHalfBtn.addEventListener('click', splitMixedHalfAndHalf);
+    }
+    const mixedAddRowBtn = document.getElementById('mixed-add-row-btn');
+    if (mixedAddRowBtn) {
+        mixedAddRowBtn.addEventListener('click', addMixedPaymentRow);
+    }
+    const mixedCashReceivedEl = document.getElementById('checkout-mixed-cash-received');
+    if (mixedCashReceivedEl) {
+        mixedCashReceivedEl.addEventListener('input', recalculateMixedPayments);
+    }
+
     // Inventory View Listeners
     const btnReceptionAi = document.getElementById('btn-reception-ai');
     if (btnReceptionAi) {
@@ -751,7 +765,8 @@ function setupEventListeners() {
                     '2': 'mercadopago',
                     '3': 'transfer',
                     '4': 'card',
-                    '5': 'credit'
+                    '5': 'credit',
+                    '6': 'mixed'
                 };
                 if (altMethodMap[e.key]) {
                     e.preventDefault();
@@ -772,9 +787,9 @@ function setupEventListeners() {
             }
             if (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.metaKey) {
                 const activeEl = document.activeElement;
-                const isCancelOrClose = activeEl && (activeEl.hasAttribute('data-close-modal') || activeEl.classList.contains('method-btn') || activeEl.classList.contains('quick-cash-btn'));
+                const isActionBtn = activeEl && activeEl.tagName === 'BUTTON' && activeEl.id !== 'checkout-confirm-btn';
                 const confirmBtn = document.getElementById('checkout-confirm-btn');
-                if (!isCancelOrClose && confirmBtn && !confirmBtn.disabled) {
+                if (!isActionBtn && confirmBtn && !confirmBtn.disabled) {
                     e.preventDefault();
                     processCheckout();
                 }
@@ -1301,11 +1316,13 @@ function selectCheckoutMethod(method) {
     btn.classList.add('active');
 
     const cashSection = document.getElementById('checkout-cash-inputs');
+    const mixedSection = document.getElementById('checkout-mixed-inputs');
     const creditInfo = document.getElementById('checkout-credit-info');
     const digitalInfo = document.getElementById('checkout-digital-info');
 
     if (method === 'cash') {
         if (cashSection) cashSection.style.display = 'block';
+        if (mixedSection) mixedSection.style.display = 'none';
         if (creditInfo) creditInfo.style.display = 'none';
         if (digitalInfo) digitalInfo.style.display = 'none';
         calculateChange();
@@ -1313,13 +1330,29 @@ function selectCheckoutMethod(method) {
             const cashInput = document.getElementById('checkout-cash-received');
             if (cashInput) cashInput.focus();
         }, 50);
+    } else if (method === 'mixed') {
+        if (cashSection) cashSection.style.display = 'none';
+        if (mixedSection) mixedSection.style.display = 'block';
+        if (creditInfo) creditInfo.style.display = 'none';
+        if (digitalInfo) digitalInfo.style.display = 'none';
+        if (!document.querySelector('#checkout-mixed-rows .mixed-payment-row')) {
+            initMixedPaymentRows();
+        } else {
+            recalculateMixedPayments();
+        }
+        setTimeout(() => {
+            const firstInput = document.querySelector('#checkout-mixed-rows .mixed-amount-input');
+            if (firstInput) firstInput.focus();
+        }, 50);
     } else if (method === 'credit') {
         if (cashSection) cashSection.style.display = 'none';
+        if (mixedSection) mixedSection.style.display = 'none';
         if (creditInfo) creditInfo.style.display = 'block';
         if (digitalInfo) digitalInfo.style.display = 'none';
         updateCreditCheckoutValidation();
     } else if (method === 'transfer' || method === 'mercadopago') {
         if (cashSection) cashSection.style.display = 'none';
+        if (mixedSection) mixedSection.style.display = 'none';
         if (creditInfo) creditInfo.style.display = 'none';
         if (digitalInfo) {
             digitalInfo.style.display = 'block';
@@ -1338,6 +1371,7 @@ function selectCheckoutMethod(method) {
         document.getElementById('checkout-confirm-btn').disabled = false;
     } else {
         if (cashSection) cashSection.style.display = 'none';
+        if (mixedSection) mixedSection.style.display = 'none';
         if (creditInfo) creditInfo.style.display = 'none';
         if (digitalInfo) digitalInfo.style.display = 'none';
         document.getElementById('checkout-confirm-btn').disabled = false;

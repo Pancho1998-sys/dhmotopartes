@@ -650,6 +650,9 @@ function openCheckoutModal() {
     document.querySelectorAll('.method-btn').forEach(btn => btn.classList.remove('active'));
     document.querySelector('[data-method="cash"]').classList.add('active');
     document.getElementById('checkout-cash-inputs').style.display = 'block';
+    const mixedInputs = document.getElementById('checkout-mixed-inputs');
+    if (mixedInputs) mixedInputs.style.display = 'none';
+    initMixedPaymentRows();
     const creditInfo = document.getElementById('checkout-credit-info');
     if (creditInfo) creditInfo.style.display = 'none';
     const digitalInfo = document.getElementById('checkout-digital-info');
@@ -677,12 +680,13 @@ function calculateChange() {
     }
 }
 
-function updateCreditCheckoutValidation() {
+function updateCreditCheckoutValidation(requiredAmount = checkoutTotalVal) {
     const selectedCustomerId = document.getElementById('cart-customer-select').value;
     const confirmBtn = document.getElementById('checkout-confirm-btn');
     const container = document.getElementById('checkout-credit-info');
     const titleEl = document.getElementById('checkout-credit-status-title');
     const descEl = document.getElementById('checkout-credit-status-desc');
+    let isValid = false;
 
     if (selectedCustomerId === "0") {
         confirmBtn.disabled = true;
@@ -708,7 +712,7 @@ function updateCreditCheckoutValidation() {
                 titleEl.parentElement.style.color = 'var(--danger)';
             }
             if (descEl) descEl.textContent = `El cliente ${customer.name} no tiene habilitada la opción de compras a Cuenta Corriente. Puede activarla en el CRM.`;
-        } else if (customer && customer.creditLimit > 0 && (((customer.deuda || 0) + checkoutTotalVal) > customer.creditLimit)) {
+        } else if (customer && customer.creditLimit > 0 && (((customer.deuda || 0) + requiredAmount) > customer.creditLimit)) {
             confirmBtn.disabled = true;
             if (container) {
                 container.style.background = 'rgba(239, 68, 68, 0.1)';
@@ -718,8 +722,9 @@ function updateCreditCheckoutValidation() {
                 titleEl.textContent = "Límite de Crédito Excedido";
                 titleEl.parentElement.style.color = 'var(--danger)';
             }
-            if (descEl) descEl.textContent = `Esta compra (${state.settings.currency}${checkoutTotalVal.toFixed(2)}) superará el límite de crédito para ${customer.name} (Límite: ${state.settings.currency}${customer.creditLimit.toFixed(2)}, Deuda actual: ${state.settings.currency}${(customer.deuda || 0).toFixed(2)}).`;
+            if (descEl) descEl.textContent = `El monto a Cuenta Corriente (${state.settings.currency}${requiredAmount.toFixed(2)}) superará el límite de crédito para ${customer.name} (Límite: ${state.settings.currency}${customer.creditLimit.toFixed(2)}, Deuda actual: ${state.settings.currency}${(customer.deuda || 0).toFixed(2)}).`;
         } else {
+            isValid = true;
             confirmBtn.disabled = false;
             if (container) {
                 container.style.background = 'rgba(16, 185, 129, 0.1)';
@@ -734,12 +739,300 @@ function updateCreditCheckoutValidation() {
                 if (currentDebt < 0) {
                     descEl.textContent = `✨ El cliente ${customer ? customer.name : ''} posee ${state.settings.currency}${Math.abs(currentDebt).toFixed(2)} a favor. Se consumirá este saldo en la compra.`;
                 } else if (currentDebt > 0) {
-                    descEl.textContent = `El importe total (${state.settings.currency}${checkoutTotalVal.toFixed(2)}) se sumará a la deuda actual (${state.settings.currency}${currentDebt.toFixed(2)}) de ${customer ? customer.name : 'cliente'}.`;
+                    descEl.textContent = `El importe a Cta. Cte. (${state.settings.currency}${requiredAmount.toFixed(2)}) se sumará a la deuda actual (${state.settings.currency}${currentDebt.toFixed(2)}) de ${customer ? customer.name : 'cliente'}.`;
                 } else {
-                    descEl.textContent = `El importe total (${state.settings.currency}${checkoutTotalVal.toFixed(2)}) se cargará como deuda a la ficha de ${customer ? customer.name : 'cliente'}.`;
+                    descEl.textContent = `El importe (${state.settings.currency}${requiredAmount.toFixed(2)}) se cargará como deuda a la ficha de ${customer ? customer.name : 'cliente'}.`;
                 }
             }
         }
+    }
+    return isValid;
+}
+
+const MIXED_PAYMENT_OPTIONS = [
+    { value: 'cash', label: 'Efectivo' },
+    { value: 'transfer', label: 'Transferencia Bancaria' },
+    { value: 'mercadopago', label: 'Mercado Pago' },
+    { value: 'card', label: 'Tarjeta Crédito/Débito' },
+    { value: 'credit', label: 'Cuenta Corriente' }
+];
+
+function createMixedPaymentRowElement(method = 'cash', amountStr = '', isManual = false, canRemove = false) {
+    const row = document.createElement('div');
+    row.className = 'mixed-payment-row';
+    if (isManual) row.dataset.manual = 'true';
+
+    const select = document.createElement('select');
+    select.className = 'mixed-method-select';
+    select.setAttribute('aria-label', 'Medio de pago');
+    MIXED_PAYMENT_OPTIONS.forEach(opt => {
+        const o = document.createElement('option');
+        o.value = opt.value;
+        o.textContent = opt.label;
+        if (opt.value === method) o.selected = true;
+        select.appendChild(o);
+    });
+
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.className = 'mixed-amount-input';
+    input.placeholder = '0.00';
+    input.min = '0';
+    input.step = '0.01';
+    if (amountStr !== '') input.value = amountStr;
+
+    const restBtn = document.createElement('button');
+    restBtn.type = 'button';
+    restBtn.className = 'btn btn-secondary mixed-fill-rest-btn';
+    restBtn.textContent = 'Resto';
+    restBtn.title = 'Completar con el monto restante';
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'btn btn-secondary btn-icon-only mixed-remove-btn';
+    removeBtn.title = 'Quitar medio de pago';
+    removeBtn.innerHTML = '<i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>';
+    if (!canRemove) {
+        removeBtn.disabled = true;
+        removeBtn.style.opacity = '0.35';
+        removeBtn.style.cursor = 'not-allowed';
+    }
+
+    select.addEventListener('change', () => {
+        recalculateMixedPayments();
+    });
+
+    input.addEventListener('input', () => {
+        row.dataset.manual = 'true';
+        const rows = Array.from(document.querySelectorAll('#checkout-mixed-rows .mixed-payment-row'));
+        if (rows.length === 2 && rows[0] === row && rows[1].dataset.manual !== 'true') {
+            const firstVal = parseFloat(input.value);
+            const secondInput = rows[1].querySelector('.mixed-amount-input');
+            if (secondInput) {
+                if (input.value.trim() === '' || isNaN(firstVal)) {
+                    secondInput.value = '';
+                } else {
+                    const remaining = Math.max(0, Math.round((checkoutTotalVal - firstVal) * 100) / 100);
+                    secondInput.value = remaining.toFixed(2);
+                }
+            }
+        }
+        recalculateMixedPayments();
+    });
+
+    restBtn.addEventListener('click', () => {
+        const rows = Array.from(document.querySelectorAll('#checkout-mixed-rows .mixed-payment-row'));
+        let othersSum = 0;
+        rows.forEach(r => {
+            if (r !== row) {
+                othersSum += parseFloat(r.querySelector('.mixed-amount-input').value) || 0;
+            }
+        });
+        const rest = Math.max(0, Math.round((checkoutTotalVal - othersSum) * 100) / 100);
+        input.value = rest.toFixed(2);
+        row.dataset.manual = 'true';
+        recalculateMixedPayments();
+        input.focus();
+    });
+
+    removeBtn.addEventListener('click', () => {
+        const rows = document.querySelectorAll('#checkout-mixed-rows .mixed-payment-row');
+        if (rows.length <= 2) return;
+        row.remove();
+        refreshMixedRowRemoveButtons();
+        recalculateMixedPayments();
+    });
+
+    row.appendChild(select);
+    row.appendChild(input);
+    row.appendChild(restBtn);
+    row.appendChild(removeBtn);
+    return row;
+}
+
+function refreshMixedRowRemoveButtons() {
+    const rows = Array.from(document.querySelectorAll('#checkout-mixed-rows .mixed-payment-row'));
+    const canRemove = rows.length > 2;
+    rows.forEach(r => {
+        const btn = r.querySelector('.mixed-remove-btn');
+        if (!btn) return;
+        btn.disabled = !canRemove;
+        btn.style.opacity = canRemove ? '1' : '0.35';
+        btn.style.cursor = canRemove ? 'pointer' : 'not-allowed';
+    });
+}
+
+function initMixedPaymentRows() {
+    const container = document.getElementById('checkout-mixed-rows');
+    if (!container) return;
+    container.innerHTML = '';
+    container.appendChild(createMixedPaymentRowElement('cash', '', false, false));
+    container.appendChild(createMixedPaymentRowElement('transfer', '', false, false));
+
+    const cashHelperInput = document.getElementById('checkout-mixed-cash-received');
+    if (cashHelperInput) cashHelperInput.value = '';
+    const cashChangeEl = document.getElementById('checkout-mixed-change-display');
+    if (cashChangeEl) cashChangeEl.textContent = `${(state.settings && state.settings.currency) || '$'}0.00`;
+
+    if (window.lucide) lucide.createIcons();
+    recalculateMixedPayments();
+}
+
+function addMixedPaymentRow() {
+    const container = document.getElementById('checkout-mixed-rows');
+    if (!container) return;
+    const existingRows = Array.from(container.querySelectorAll('.mixed-payment-row'));
+    const usedMethods = new Set(existingRows.map(r => r.querySelector('.mixed-method-select').value));
+    const nextOpt = MIXED_PAYMENT_OPTIONS.find(o => !usedMethods.has(o.value)) || MIXED_PAYMENT_OPTIONS[0];
+
+    let assigned = 0;
+    existingRows.forEach(r => {
+        assigned += parseFloat(r.querySelector('.mixed-amount-input').value) || 0;
+    });
+    const remaining = Math.max(0, Math.round((checkoutTotalVal - assigned) * 100) / 100);
+    const amountStr = remaining > 0 ? remaining.toFixed(2) : '';
+
+    const newRow = createMixedPaymentRowElement(nextOpt.value, amountStr, remaining > 0, true);
+    container.appendChild(newRow);
+    refreshMixedRowRemoveButtons();
+    if (window.lucide) lucide.createIcons();
+    recalculateMixedPayments();
+    const inp = newRow.querySelector('.mixed-amount-input');
+    if (inp) {
+        inp.focus();
+        inp.select();
+    }
+}
+
+function splitMixedHalfAndHalf() {
+    const container = document.getElementById('checkout-mixed-rows');
+    if (!container) return;
+    const rows = Array.from(container.querySelectorAll('.mixed-payment-row'));
+    const method1 = rows[0] ? rows[0].querySelector('.mixed-method-select').value : 'cash';
+    const method2 = rows[1] ? rows[1].querySelector('.mixed-method-select').value : 'transfer';
+
+    const half = Math.round((checkoutTotalVal / 2) * 100) / 100;
+    const rest = Math.round((checkoutTotalVal - half) * 100) / 100;
+
+    container.innerHTML = '';
+    container.appendChild(createMixedPaymentRowElement(method1, half.toFixed(2), true, false));
+    container.appendChild(createMixedPaymentRowElement(method2, rest.toFixed(2), true, false));
+
+    if (window.lucide) lucide.createIcons();
+    recalculateMixedPayments();
+}
+
+function getRawMixedPaymentRows() {
+    const rows = Array.from(document.querySelectorAll('#checkout-mixed-rows .mixed-payment-row'));
+    return rows.map(r => ({
+        method: r.querySelector('.mixed-method-select').value,
+        amount: Math.round((parseFloat(r.querySelector('.mixed-amount-input').value) || 0) * 100) / 100
+    }));
+}
+
+function getNormalizedMixedPayments(targetTotal) {
+    const raw = getRawMixedPaymentRows().filter(p => p.amount > 0);
+    const mergedMap = new Map();
+    raw.forEach(p => {
+        mergedMap.set(p.method, Math.round(((mergedMap.get(p.method) || 0) + p.amount) * 100) / 100);
+    });
+    const list = Array.from(mergedMap.entries()).map(([method, amount]) => ({ method, amount }));
+    if (list.length > 0) {
+        const sum = list.reduce((acc, p) => acc + p.amount, 0);
+        const diff = Math.round((targetTotal - sum) * 100) / 100;
+        if (Math.abs(diff) > 0 && Math.abs(diff) <= 0.01) {
+            let maxIdx = 0;
+            list.forEach((p, idx) => {
+                if (p.amount > list[maxIdx].amount) maxIdx = idx;
+            });
+            list[maxIdx].amount = Math.round((list[maxIdx].amount + diff) * 100) / 100;
+        }
+    }
+    return list;
+}
+
+function recalculateMixedPayments() {
+    const activeBtn = document.querySelector('#checkout-method-selector .method-btn.active');
+    if (!activeBtn || activeBtn.dataset.method !== 'mixed') return;
+
+    const currency = (state.settings && state.settings.currency) || '$';
+    const rawRows = getRawMixedPaymentRows();
+    const assigned = Math.round(rawRows.reduce((sum, r) => sum + r.amount, 0) * 100) / 100;
+    const diff = Math.round((checkoutTotalVal - assigned) * 100) / 100;
+
+    const assignedEl = document.getElementById('checkout-mixed-assigned');
+    const statusEl = document.getElementById('checkout-mixed-status');
+    const confirmBtn = document.getElementById('checkout-confirm-btn');
+
+    if (assignedEl) assignedEl.textContent = `${currency}${assigned.toFixed(2)}`;
+
+    let amountsValid = false;
+    if (Math.abs(diff) <= 0.01 && (checkoutTotalVal === 0 || assigned > 0)) {
+        amountsValid = true;
+        if (statusEl) {
+            statusEl.className = 'mixed-status-badge text-success';
+            statusEl.textContent = `✓ Total cubierto (${currency}${checkoutTotalVal.toFixed(2)})`;
+        }
+    } else if (diff > 0.01) {
+        if (statusEl) {
+            statusEl.className = 'mixed-status-badge text-danger';
+            statusEl.textContent = `Falta asignar: ${currency}${diff.toFixed(2)}`;
+        }
+    } else {
+        if (statusEl) {
+            statusEl.className = 'mixed-status-badge text-danger';
+            statusEl.textContent = `Excedente: ${currency}${Math.abs(diff).toFixed(2)}`;
+        }
+    }
+
+    const digitalInfo = document.getElementById('checkout-digital-info');
+    const digitalRow = rawRows.find(r => r.amount > 0 && (r.method === 'transfer' || r.method === 'mercadopago'));
+    if (digitalInfo) {
+        if (digitalRow) {
+            digitalInfo.style.display = 'block';
+            const aliasEl = document.getElementById('checkout-digital-alias');
+            const holderEl = document.getElementById('checkout-digital-holder');
+            const titleEl = document.getElementById('checkout-digital-title');
+            if (aliasEl) aliasEl.textContent = (state.settings && state.settings.storeAlias) || 'DHMOTOPARTES';
+            if (holderEl) holderEl.textContent = (state.settings && state.settings.storeHolder) || 'DANIEL OSCAR HIDALGO';
+            if (titleEl) {
+                titleEl.innerHTML = digitalRow.method === 'mercadopago'
+                    ? '<i data-lucide="qr-code" style="width: 16px; height: 16px; vertical-align: middle;"></i> Datos para Cobro con Mercado Pago / CVU'
+                    : '<i data-lucide="arrow-left-right" style="width: 16px; height: 16px; vertical-align: middle;"></i> Datos para Transferencia Bancaria / CBU';
+                if (window.lucide) lucide.createIcons();
+            }
+        } else {
+            digitalInfo.style.display = 'none';
+        }
+    }
+
+    const cashPart = Math.round(rawRows.filter(r => r.method === 'cash' && r.amount > 0).reduce((s, r) => s + r.amount, 0) * 100) / 100;
+    const cashHelper = document.getElementById('checkout-mixed-cash-helper');
+    if (cashHelper) {
+        if (cashPart > 0) {
+            cashHelper.style.display = 'flex';
+            const cashInput = document.getElementById('checkout-mixed-cash-received');
+            const cashChangeEl = document.getElementById('checkout-mixed-change-display');
+            const cashGiven = cashInput && cashInput.value.trim() !== '' ? (parseFloat(cashInput.value) || 0) : cashPart;
+            const change = Math.max(0, cashGiven - cashPart);
+            if (cashChangeEl) cashChangeEl.textContent = `${currency}${change.toFixed(2)}`;
+        } else {
+            cashHelper.style.display = 'none';
+        }
+    }
+
+    const creditPart = Math.round(rawRows.filter(r => r.method === 'credit' && r.amount > 0).reduce((s, r) => s + r.amount, 0) * 100) / 100;
+    const creditInfo = document.getElementById('checkout-credit-info');
+    let creditValid = true;
+    if (creditPart > 0) {
+        if (creditInfo) creditInfo.style.display = 'block';
+        creditValid = updateCreditCheckoutValidation(creditPart);
+    } else if (creditInfo) {
+        creditInfo.style.display = 'none';
+    }
+
+    if (confirmBtn) {
+        confirmBtn.disabled = !(amountsValid && creditValid);
     }
 }
 
@@ -756,34 +1049,6 @@ async function processCheckout() {
         }
     }
 
-    // Capture payment details
-    const activeMethod = document.querySelector('#checkout-method-selector .method-btn.active').dataset.method;
-
-    if (activeMethod === 'credit') {
-        if (!customer || selectedCustomerId === "0") {
-            alert("Debe seleccionar un cliente registrado para realizar una venta a Cuenta Corriente.");
-            return;
-        }
-        if (customer.hasCreditAccount === false) {
-            alert(`El cliente ${customer.name} no tiene habilitada la Cuenta Corriente.`);
-            return;
-        }
-        // Cart total calculation preview
-        const subtotalPreview = state.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-        let discPreview = cartDiscount.type === 'amount' ? cartDiscount.value : subtotalPreview * (cartDiscount.value / 100);
-        discPreview = Math.min(discPreview, subtotalPreview);
-        const taxablePreview = Math.max(0, subtotalPreview - discPreview);
-        const totalPreview = taxablePreview + (taxablePreview * (state.settings.storeTax / 100));
-
-        if (customer.creditLimit > 0 && ((customer.deuda || 0) + totalPreview) > customer.creditLimit) {
-            alert(`La venta excede el límite de crédito asignado a ${customer.name}.`);
-            return;
-        }
-    }
-
-    const received = activeMethod === 'cash' ? parseFloat(document.getElementById('checkout-cash-received').value) || 0 : checkoutTotalVal;
-    const change = received - checkoutTotalVal;
-
     // Cart calculations
     const subtotal = state.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
     let discountAmt = 0;
@@ -796,6 +1061,63 @@ async function processCheckout() {
     const taxableAmount = Math.max(0, subtotal - discountAmt);
     const tax = taxableAmount * (state.settings.storeTax / 100);
     const total = taxableAmount + tax;
+
+    // Capture payment details
+    const activeMethod = document.querySelector('#checkout-method-selector .method-btn.active').dataset.method;
+    let finalPaymentMethod = activeMethod;
+    let salePayments = [{ method: activeMethod, amount: Math.round(total * 100) / 100 }];
+    let creditChargeAmount = activeMethod === 'credit' ? total : 0;
+    let received = activeMethod === 'cash' ? (parseFloat(document.getElementById('checkout-cash-received').value) || 0) : checkoutTotalVal;
+    let change = received - checkoutTotalVal;
+    let cashReceivedMixed = 0;
+
+    if (activeMethod === 'mixed') {
+        if (Math.abs(total) < 0.01) {
+            finalPaymentMethod = 'cash';
+            salePayments = [{ method: 'cash', amount: 0 }];
+            creditChargeAmount = 0;
+            received = 0;
+            change = 0;
+        } else {
+            const normalized = getNormalizedMixedPayments(total);
+            const mixedSum = normalized.reduce((s, p) => s + p.amount, 0);
+            if (normalized.length === 0 || Math.abs(mixedSum - total) > 0.01) {
+                alert(`La suma de los medios de pago (${state.settings.currency}${mixedSum.toFixed(2)}) debe coincidir con el total a cobrar (${state.settings.currency}${total.toFixed(2)}).`);
+                return;
+            }
+            salePayments = normalized;
+            if (normalized.length === 1) {
+                finalPaymentMethod = normalized[0].method;
+            } else {
+                finalPaymentMethod = 'mixed';
+            }
+            const creditEntry = normalized.find(p => p.method === 'credit');
+            creditChargeAmount = creditEntry ? creditEntry.amount : 0;
+
+            const cashEntry = normalized.find(p => p.method === 'cash');
+            const cashPart = cashEntry ? cashEntry.amount : 0;
+            const mixedCashInput = document.getElementById('checkout-mixed-cash-received');
+            const mixedCashEntered = mixedCashInput && mixedCashInput.value.trim() !== '' ? (parseFloat(mixedCashInput.value) || 0) : cashPart;
+            cashReceivedMixed = cashPart > 0 ? Math.max(cashPart, mixedCashEntered) : 0;
+            change = cashPart > 0 ? Math.max(0, cashReceivedMixed - cashPart) : 0;
+            received = total + change;
+        }
+    }
+
+    if (creditChargeAmount > 0) {
+        if (!customer || selectedCustomerId === "0") {
+            alert("Debe seleccionar un cliente registrado para realizar una venta a Cuenta Corriente.");
+            return;
+        }
+        if (customer.hasCreditAccount === false) {
+            alert(`El cliente ${customer.name} no tiene habilitada la Cuenta Corriente.`);
+            return;
+        }
+        if (customer.creditLimit > 0 && ((customer.deuda || 0) + creditChargeAmount) > customer.creditLimit) {
+            alert(`El monto a Cuenta Corriente excede el límite de crédito asignado a ${customer.name}.`);
+            return;
+        }
+    }
 
     // Deduct stock in catalog database
     const stockSourceSelect = document.getElementById('cart-stock-source-select');
@@ -832,17 +1154,19 @@ async function processCheckout() {
     // Folio Generator
     const transactionId = `V-${Date.now().toString().slice(-6)}`;
 
-    // Update customer credit debt & movements if sold on credit
-    if (activeMethod === 'credit' && customer) {
-        customer.deuda = Math.round(((customer.deuda || 0) + total) * 100) / 100;
+    // Update customer credit debt & movements if sold on credit (total or partial)
+    if (creditChargeAmount > 0 && customer) {
+        customer.deuda = Math.round(((customer.deuda || 0) + creditChargeAmount) * 100) / 100;
         if (!customer.ctaCteMovements) customer.ctaCteMovements = [];
         customer.ctaCteMovements.push({
             id: `cc_${Date.now()}`,
             date: new Date().toISOString(),
             type: 'charge',
-            amount: total,
+            amount: creditChargeAmount,
             saleId: transactionId,
-            description: `Compra a Crédito (Venta #${transactionId})`
+            description: finalPaymentMethod === 'mixed'
+                ? `Compra Pago Mixto - Parte Cta. Cte. (Venta #${transactionId})`
+                : `Compra a Crédito (Venta #${transactionId})`
         });
     }
 
@@ -863,8 +1187,10 @@ async function processCheckout() {
         discount: discountAmt,
         tax,
         total,
-        paymentMethod: activeMethod,
-        amountReceived: received,
+        paymentMethod: finalPaymentMethod,
+        payments: salePayments,
+        amountReceived: finalPaymentMethod === 'mixed' ? cashReceivedMixed : received,
+        cashReceived: finalPaymentMethod === 'mixed' ? cashReceivedMixed : (finalPaymentMethod === 'cash' ? received : 0),
         changeReturned: Math.max(0, change),
         status: "completed",
         stockSource: stockSource

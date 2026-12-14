@@ -575,13 +575,16 @@ function exportSalesCSV() {
         if (showNegocio) {
             row.push(`"${s.storeName || (state.settings && state.settings.storeName) || 'Bigtech'}"`);
         }
+        const pmExport = (s.paymentMethod === 'mixed' && typeof getSalePaymentLabel === 'function')
+            ? `"${getSalePaymentLabel(s, false, (state.settings && state.settings.currency) || '$')}"`
+            : s.paymentMethod;
         row.push(
             `"${s.customerName}"`,
             s.subtotal.toFixed(2),
             s.discount.toFixed(2),
             s.tax.toFixed(2),
             s.total.toFixed(2),
-            s.paymentMethod,
+            pmExport,
             s.status
         );
         csvContent += row.join(",") + "\r\n";

@@ -178,7 +178,7 @@ function renderHistoryTable() {
                 <td style="font-weight: 500;">${s.customerName}</td>
                 <td>${itemsCount} artículos</td>
                 <td class="text-right" style="font-weight: 700;">${state.settings.currency}${s.total.toFixed(2)}</td>
-                <td>${getPaymentMethodLabel(s.paymentMethod, true)}</td>
+                <td>${typeof getSalePaymentLabel === 'function' ? getSalePaymentLabel(s, true) : getPaymentMethodLabel(s.paymentMethod, true)}</td>
                 <td class="text-center">
                     <span class="badge badge-${statusBadge}">${statusText}</span>
                     ${fiscalBadgeHtml}
@@ -308,17 +308,24 @@ function voidSale() {
                 const pointsToDeduct = Math.floor(sale.total / 100);
                 customer.points = Math.max(0, customer.points - pointsToDeduct);
 
-                if (sale.paymentMethod === 'credit') {
-                    const voidAmount = Number(sale.total) || 0;
-                    customer.deuda = Math.round(((customer.deuda || 0) - voidAmount) * 100) / 100;
+                const salePayments = typeof getSalePayments === 'function'
+                    ? getSalePayments(sale)
+                    : [{ method: sale.paymentMethod || 'cash', amount: Number(sale.total) || 0 }];
+                const voidCreditAmount = Math.round(
+                    salePayments.filter(p => p.method === 'credit').reduce((sum, p) => sum + p.amount, 0) * 100
+                ) / 100;
+                if (voidCreditAmount > 0) {
+                    customer.deuda = Math.round(((customer.deuda || 0) - voidCreditAmount) * 100) / 100;
                     if (!customer.ctaCteMovements) customer.ctaCteMovements = [];
                     customer.ctaCteMovements.push({
                         id: `cc_void_${Date.now()}`,
                         date: new Date().toISOString(),
                         type: 'void',
-                        amount: voidAmount,
+                        amount: voidCreditAmount,
                         saleId: sale.id,
-                        description: `Anulación de Venta #${sale.id}`
+                        description: sale.paymentMethod === 'mixed'
+                            ? `Anulación de Venta Pago Mixto - Parte Cta. Cte. #${sale.id}`
+                            : `Anulación de Venta #${sale.id}`
                     });
                 }
             }
