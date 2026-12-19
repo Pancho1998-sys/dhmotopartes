@@ -65,14 +65,10 @@ function renderCustomersTable() {
 
     let rowsHtml = '';
     pageItems.forEach(c => {
-        let docLabel = "DNI";
-        if (c.doc_tipo === 80) docLabel = "CUIT";
-        else if (c.doc_tipo === 99) docLabel = "CF";
-
-        let ivaLabel = "Consumidor Final";
-        if (c.cond_iva_receptor === 1) ivaLabel = "Resp. Inscripto";
-        else if (c.cond_iva_receptor === 6) ivaLabel = "Monotributista";
-        else if (c.cond_iva_receptor === 4) ivaLabel = "Sujeto Exento";
+        const RF = window.ReglasFiscales;
+        const docTipoNum = Number(c.doc_tipo) || 96;
+        let docLabel = docTipoNum === 99 ? "CF" : (RF ? RF.docTipoNombre(docTipoNum) : "DNI");
+        let ivaLabel = RF ? RF.condIvaNombre(Number(c.cond_iva_receptor) || 5) : "Consumidor Final";
 
         const debt = c.deuda || 0;
         let debtBadge = '';
@@ -128,6 +124,42 @@ window.changeCustomersPage = function (delta) {
     renderCustomersTable();
 };
 
+// Llena los desplegables fiscales del cliente con los códigos de ARCA (js/19-reglas-fiscales.js)
+function poblarSelectsFiscalesCliente() {
+    const RF = window.ReglasFiscales;
+    if (!RF) return;
+    const docSel = document.getElementById('cust-doc-tipo');
+    const ivaSel = document.getElementById('cust-iva-condition');
+    if (docSel) {
+        docSel.innerHTML = RF.DOC_TIPOS.map(d => `<option value="${d.id}">${d.nombre}</option>`).join('');
+        docSel.value = '96';
+    }
+    if (ivaSel) {
+        ivaSel.innerHTML = RF.COND_IVA.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('');
+        ivaSel.value = '5';
+    }
+}
+
+// Datos fiscales coherentes para poder facturarle (devuelve el error o null)
+function validarDatosFiscalesCliente(docTipo, docNro, condIva) {
+    const RF = window.ReglasFiscales;
+    if (!RF) return null;
+    const digits = String(docNro || '').replace(/D/g, '');
+    const hasDoc = docTipo !== 99 && digits !== '' && digits !== '0';
+    const condNombre = RF.condIvaNombre(condIva);
+    if ([1, 6, 13, 16].includes(condIva) && (docTipo !== 80 || !hasDoc)) {
+        return `Un cliente "${condNombre}" necesita su CUIT (se le hace Factura A). Elegí tipo de documento CUIT y cargalo.`;
+    }
+    if (condIva !== 5 && !hasDoc) {
+        return `Un cliente "${condNombre}" debe tener documento (CUIT) para poder facturarle.`;
+    }
+    if (hasDoc) {
+        const v = RF.validarDocumento(docTipo, digits);
+        if (!v.ok) return v.error;
+    }
+    return null;
+}
+
 function saveCustomer(e) {
     e.preventDefault();
 
@@ -145,6 +177,12 @@ function saveCustomer(e) {
     const creditLimit = parseFloat(document.getElementById('cust-credit-limit') ? document.getElementById('cust-credit-limit').value : 0) || 0;
     const debtInput = document.getElementById('cust-initial-debt');
     const enteredDebt = debtInput ? (parseFloat(debtInput.value) || 0) : 0;
+
+    const fiscalError = validarDatosFiscalesCliente(docTipo, dni, condIva);
+    if (fiscalError) {
+        alert(fiscalError);
+        return;
+    }
 
     const compiledName = `${firstName} ${lastName}`;
 

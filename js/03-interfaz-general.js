@@ -369,6 +369,7 @@ function setupEventListeners() {
     // Customer Save Form
     document.getElementById('customer-form').addEventListener('submit', saveCustomer);
 
+    if (typeof poblarSelectsFiscalesCliente === 'function') poblarSelectsFiscalesCliente();
     const docTipoSelect = document.getElementById('cust-doc-tipo');
     if (docTipoSelect) {
         docTipoSelect.addEventListener('change', () => {
