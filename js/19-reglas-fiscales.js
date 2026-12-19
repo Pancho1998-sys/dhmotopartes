@@ -279,6 +279,43 @@
         });
     }
 
+    // Fecha local AAAA-MM-DD (Argentina)
+    function fechaLocal(d) {
+        const x = new Date(d || Date.now());
+        const p = (n) => String(n).padStart(2, '0');
+        return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`;
+    }
+
+    /**
+     * URL del código QR que ARCA exige en el comprobante impreso (RG 4892).
+     * Devuelve null si a la venta le faltan datos (por ejemplo, ventas viejas sin emisor guardado).
+     */
+    function urlQrArca(venta) {
+        const e = venta && venta.emisor_fiscal;
+        if (!e || !venta.cae || !venta.nro_comprobante || !venta.cbte_tipo) return null;
+        const partes = String(venta.nro_comprobante).split('-');
+        const nroCmp = Number(partes[partes.length - 1]);
+        const r = venta.receptor_fiscal || {};
+        const datos = {
+            ver: 1,
+            fecha: fechaLocal(venta.date),
+            cuit: Number(soloDigitos(e.cuit)),
+            ptoVta: Number(e.pos_number),
+            tipoCmp: Number(venta.cbte_tipo),
+            nroCmp,
+            importe: redondear(venta.total),
+            moneda: 'PES',
+            ctz: 1,
+            tipoCodAut: 'E',
+            codAut: Number(venta.cae)
+        };
+        if (r.docTipo && Number(r.docTipo) !== 99 && Number(r.docNro)) {
+            datos.tipoDocRec = Number(r.docTipo);
+            datos.nroDocRec = Number(r.docNro);
+        }
+        return 'https://www.afip.gob.ar/fe/qr/?p=' + btoa(JSON.stringify(datos));
+    }
+
     window.ReglasFiscales = {
         COND_IVA,
         DOC_TIPOS,
@@ -295,6 +332,7 @@
         receptorDesdeCliente,
         alicuotaDe,
         calcularImportes,
-        lineasDeVenta
+        lineasDeVenta,
+        urlQrArca
     };
 })();

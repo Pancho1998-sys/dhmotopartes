@@ -18,7 +18,8 @@
       "supabase-config.js",
       "supabase.min.js",
       "lucide.min.js",
-      "xlsx.full.min.js"
+      "xlsx.full.min.js",
+      "qrcode.js"
     ]
   },
   "scripts": {

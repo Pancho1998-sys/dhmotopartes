@@ -11,7 +11,8 @@ $Files = @(
     "fiscal.js",
     "style.css",
     "supabase-config.js",
-    "xlsx.full.min.js"
+    "xlsx.full.min.js",
+    "qrcode.js"
 )
 
 Write-Host ""
@@ -65,7 +66,7 @@ set SRC=%~dp0
 echo Copiando archivos a %DEST% ...
 if not exist "%DEST%" mkdir "%DEST%"
 
-for %%f in (DHMotopartes-Server.exe index.html components.js fiscal.js style.css supabase-config.js xlsx.full.min.js) do (
+for %%f in (DHMotopartes-Server.exe index.html components.js fiscal.js style.css supabase-config.js xlsx.full.min.js qrcode.js) do (
     if exist "%SRC%%%f" (
         copy /y "%SRC%%%f" "%DEST%\%%f" >nul
         echo   OK  %%f
@@ -139,7 +140,7 @@ if not exist "%DEST%\DHMotopartes-Server.exe" (
 echo Actualizando archivos...
 set SRC=%~dp0
 
-for %%f in (DHMotopartes-Server.exe index.html components.js fiscal.js style.css supabase-config.js xlsx.full.min.js) do (
+for %%f in (DHMotopartes-Server.exe index.html components.js fiscal.js style.css supabase-config.js xlsx.full.min.js qrcode.js) do (
     if exist "%SRC%%%f" (
         copy /y "%SRC%%%f" "%DEST%\%%f" >nul
         echo   OK  %%f

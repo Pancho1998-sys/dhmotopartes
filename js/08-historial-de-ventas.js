@@ -238,6 +238,7 @@ window.retryInvoicing = async function (saleId) {
             sale.cbte_tipo = result.cbteTipo || null;
             sale.receptor_fiscal = result.receptor || null;
             sale.importes_fiscales = result.importes || null;
+            sale.emisor_fiscal = result.emisor || null;
             delete sale.error_fiscal;
             
             await saveDatabase();

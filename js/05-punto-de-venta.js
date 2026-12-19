@@ -1055,6 +1055,10 @@ async function processCheckout() {
             customerName = customer.name;
         }
     }
+    // Receptor de la factura cargado a mano (sin registrarlo como cliente)
+    if (!customer && cobroFiscalDatos.receptor && cobroFiscalDatos.receptor.nombre) {
+        customerName = cobroFiscalDatos.receptor.nombre;
+    }
 
     // Cart calculations
     const subtotal = state.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
@@ -1235,6 +1239,7 @@ async function processCheckout() {
                 saleRecord.cbte_tipo = result.cbteTipo || null;
                 saleRecord.receptor_fiscal = result.receptor || null;
                 saleRecord.importes_fiscales = result.importes || null;
+                saleRecord.emisor_fiscal = result.emisor || null;
             } else {
                 throw new Error(result.error || "Error desconocido al autorizar CAE.");
             }

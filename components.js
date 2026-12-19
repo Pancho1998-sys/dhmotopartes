@@ -283,7 +283,7 @@ function renderReceipt(sale, settings) {
             <div class="ticket-info">
                 <div><strong>Folio:</strong> ${sale.id}</div>
                 <div><strong>Fecha:</strong> ${new Date(sale.date).toLocaleString('es-ES')}</div>
-                <div><strong>Cliente:</strong> ${sale.customerName || 'Consumidor Final'}</div>
+                <div><strong>Cliente:</strong> ${String(sale.customerName || 'Consumidor Final').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
                 <div><strong>Atendido por:</strong> Administrador</div>
             </div>
             
@@ -346,16 +346,7 @@ function renderReceipt(sale, settings) {
             ${(() => {
                 let fiscalHtml = '';
                 if (sale.estado_fiscal === 'emitido') {
-                    fiscalHtml = `
-                        <hr class="ticket-divider" style="margin-top: 12px; border-top: 1px dashed var(--border-color);">
-                        <div class="ticket-info" style="font-family: monospace; font-size: 11px; text-align: center; line-height: 1.4; background-color: rgba(255, 255, 255, 0.02); padding: 8px; border-radius: 4px;">
-                            <div style="font-weight: bold; font-size: 12px; margin-bottom: 4px; color: var(--success);">COMPROBANTE FISCAL</div>
-                            <div><strong>Nro Factura:</strong> ${sale.nro_comprobante}</div>
-                            <div><strong>CAE:</strong> ${sale.cae}</div>
-                            <div><strong>Vto. CAE:</strong> ${sale.cae_vto}</div>
-                            <div style="font-size: 9px; margin-top: 4px; color: var(--text-muted);">Comprobante Autorizado por ARCA (ex-AFIP)</div>
-                        </div>
-                    `;
+                    fiscalHtml = renderFiscalReceiptBlock(sale, currency);
                 } else if (sale.estado_fiscal === 'pendiente') {
                     fiscalHtml = `
                         <hr class="ticket-divider" style="margin-top: 12px; border-top: 1px dashed var(--border-color);">
@@ -372,6 +363,87 @@ function renderReceipt(sale, settings) {
                 <p style="font-weight: bold; margin-bottom: 6px;">¡Gracias por su compra!</p>
                 <div style="margin-top: 12px; font-size: 10px; color: #555;">Desarrollado por Bigtech v1.0.0</div>
             </div>
+        </div>
+    `;
+}
+
+/**
+ * Bloque fiscal del comprobante impreso: letra y código, emisor, receptor,
+ * IVA (discriminado en la A, contenido en la B), CAE con vencimiento y QR de ARCA.
+ * Las ventas facturadas antes de guardar estos datos muestran lo que tengan.
+ */
+function renderFiscalReceiptBlock(sale, currency) {
+    const RF = (typeof window !== 'undefined' && window.ReglasFiscales) || null;
+    const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const money = (n) => `${currency}${(Number(n) || 0).toFixed(2)}`;
+    const letra = sale.letra_comprobante || '';
+    const codigo = sale.cbte_tipo ? String(sale.cbte_tipo).padStart(3, '0') : '';
+    const emisor = sale.emisor_fiscal || null;
+    const receptor = sale.receptor_fiscal || null;
+    const imp = sale.importes_fiscales || null;
+    const condEmisor = { RI: 'IVA Responsable Inscripto', MT: 'Responsable Monotributo', EX: 'IVA Sujeto Exento' };
+
+    const letraHtml = letra ? `
+        <div style="display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 6px;">
+            <div style="border: 2px solid currentColor; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: bold;">${esc(letra)}</div>
+            <div style="text-align: left;">
+                <div style="font-weight: bold; font-size: 13px;">FACTURA ${esc(letra)}</div>
+                <div style="font-size: 10px;">Cód. ${esc(codigo)}</div>
+            </div>
+        </div>` : `<div style="font-weight: bold; font-size: 12px; margin-bottom: 4px;">COMPROBANTE FISCAL</div>`;
+
+    const emisorHtml = emisor ? `
+        <div>CUIT: ${esc(emisor.cuit)} · ${esc(condEmisor[emisor.iva_condition] || '')}</div>` : '';
+
+    let receptorHtml = '';
+    if (receptor) {
+        const condNombre = RF ? RF.condIvaNombre(receptor.condIva) : '';
+        const doc = Number(receptor.docTipo) !== 99 && receptor.docNro
+            ? `${RF ? RF.docTipoNombre(receptor.docTipo) : 'Doc.'}: ${esc(receptor.docNro)}` : '';
+        receptorHtml = `
+            <div style="margin-top: 4px; text-align: left;">
+                <div><strong>Receptor:</strong> ${esc(receptor.nombre || 'Consumidor Final')}</div>
+                ${doc ? `<div>${doc}</div>` : ''}
+                <div>Cond. IVA: ${esc(condNombre)}</div>
+            </div>`;
+    }
+
+    let ivaHtml = '';
+    if (imp && letra === 'A') {
+        ivaHtml = `
+            <div style="margin-top: 4px; text-align: left;">
+                <div>Neto gravado: ${money(imp.imp_neto)}</div>
+                ${(imp.iva || []).map(a => `<div>IVA ${esc(RF ? RF.alicuotaDe(a.id).nombre : a.id)}: ${money(a.importe)}</div>`).join('')}
+                ${imp.imp_op_ex ? `<div>Exento: ${money(imp.imp_op_ex)}</div>` : ''}
+            </div>`;
+    } else if (imp && letra === 'B') {
+        // Régimen de Transparencia Fiscal al Consumidor: IVA contenido
+        ivaHtml = `<div style="margin-top: 4px; text-align: left;">IVA contenido: ${money(imp.imp_iva)}</div>`;
+    }
+
+    let qrHtml = '';
+    try {
+        const url = RF ? RF.urlQrArca(sale) : null;
+        if (url && typeof qrcode === 'function') {
+            const qr = qrcode(0, 'M');
+            qr.addData(url);
+            qr.make();
+            qrHtml = `<div class="ticket-qr" style="margin-top: 6px;">${qr.createImgTag(3, 4, 'Código QR de ARCA')}</div>`;
+        }
+    } catch (e) { /* sin QR: el resto del comprobante sigue */ }
+
+    return `
+        <hr class="ticket-divider" style="margin-top: 12px; border-top: 1px dashed var(--border-color);">
+        <div class="ticket-info ticket-fiscal" style="font-family: monospace; font-size: 11px; text-align: center; line-height: 1.4; padding: 8px; border-radius: 4px;">
+            ${letraHtml}
+            ${emisorHtml}
+            <div><strong>Comprobante:</strong> ${esc(sale.nro_comprobante)}</div>
+            ${receptorHtml}
+            ${ivaHtml}
+            <div style="margin-top: 4px;"><strong>CAE:</strong> ${esc(sale.cae)}</div>
+            <div><strong>Vto. CAE:</strong> ${esc(sale.cae_vto)}</div>
+            ${qrHtml}
+            <div style="font-size: 9px; margin-top: 4px; color: var(--text-muted);">Comprobante Autorizado por ARCA (ex-AFIP)</div>
         </div>
     `;
 }

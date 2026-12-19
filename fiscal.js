@@ -93,6 +93,7 @@ class MockFacturador extends FacturadorElectronico {
                     letra: comp.letra,
                     cbteTipo: comp.cbteTipo,
                     receptor: { condIva: comp.condIva, docTipo: comp.docTipo, docNro: comp.docNro, nombre: comp.nombre },
+                    emisor: { cuit: configFiscal.cuit, iva_condition: configFiscal.iva_condition, pos_number: configFiscal.pos_number },
                     importes: window.ReglasFiscales.calcularImportes({
                         letra: comp.letra,
                         total: venta.total,
@@ -194,7 +195,8 @@ class ARCAFacturadorAPI extends FacturadorElectronico {
                 letra: comp.letra,
                 cbteTipo: cbteTipo,
                 receptor: { condIva: comp.condIva, docTipo: comp.docTipo, docNro: comp.docNro, nombre: comp.nombre },
-                importes: imp
+                importes: imp,
+                emisor: { cuit: configFiscal.cuit, iva_condition: configFiscal.iva_condition, pos_number: data.pos_number || configFiscal.pos_number }
             };
         } catch (e) {
             console.error("Excepción en ARCAFacturadorAPI.emitirComprobante:", e);
