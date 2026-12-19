@@ -202,7 +202,16 @@ function renderHistoryTable() {
                 <td>${itemsCount} artículos</td>
                 <td class="text-right" style="font-weight: 700;">${state.settings.currency}${s.total.toFixed(2)}</td>
                 <td>${typeof getSalePaymentLabel === 'function' ? getSalePaymentLabel(s, true) : getPaymentMethodLabel(s.paymentMethod, true)}${s.mercadoPago ? `
-                    <div style="font-size: 11px; margin-top: 3px; color: #0284c7; font-weight: 600;" title="Cobrado con QR de Mercado Pago">QR · Op. ${String(s.mercadoPago.payment_id || s.mercadoPago.order_id).replace(/[^A-Za-z0-9_-]/g, '')}</div>` : ''}</td>
+                    <div style="font-size: 11px; margin-top: 3px; color: #0284c7; font-weight: 600;" title="Cobrado con QR de Mercado Pago">QR · Op. ${String(s.mercadoPago.payment_id || s.mercadoPago.order_id).replace(/[^A-Za-z0-9_-]/g, '')}</div>` : ''}${(() => {
+                    const dev = s.mercadoPago && s.mercadoPago.devolucion;
+                    if (s.status !== 'voided' || !dev) return '';
+                    if (dev.estado === 'devuelta') return `<div style="font-size: 11px; margin-top: 2px; color: var(--danger); font-weight: 600;">↩️ Dinero devuelto</div>`;
+                    return `<div style="font-size: 11px; margin-top: 2px; color: var(--warning); font-weight: 600; display: flex; align-items: center; gap: 4px;">
+                        <span>⚠️ Devolución pendiente</span>
+                        <button class="btn btn-secondary btn-icon-only" style="padding: 1px 3px; font-size: 9px; height: auto; width: auto; min-width: 0;" onclick="event.stopPropagation(); retryRefundMp('${s.id}')" title="Reintentar devolución por Mercado Pago">
+                            <i data-lucide="refresh-cw" style="width: 10px; height: 10px;"></i>
+                        </button></div>`;
+                })()}</td>
                 <td class="text-center">
                     <span class="badge badge-${statusBadge}">${statusText}</span>
                     ${fiscalBadgeHtml}
@@ -367,6 +376,12 @@ async function voidSale() {
         ? `\n\nLa venta tiene la factura ${sale.nro_comprobante}: se emitirá una NOTA DE CRÉDITO en ARCA para anularla.`
         : '';
     if (confirm(`¿Estás seguro de que deseas ANULAR la venta ${activeReceiptId}? Se devolverán los artículos al stock del inventario.${aviso}`)) {
+        // Cobrada con QR de Mercado Pago: ¿devolver el dinero automáticamente?
+        let devolverMp = false;
+        if (sale.mercadoPago && sale.mercadoPago.order_id && sale.mercadoPago.estado === 'aprobado') {
+            const currency = (state.settings && state.settings.currency) || '$';
+            devolverMp = confirm(`La venta se cobró con QR de Mercado Pago (${currency}${(Number(sale.mercadoPago.amount) || 0).toFixed(2)}).\n\n¿Devolverle el dinero al cliente ahora por Mercado Pago?\n\nAceptar = devolver ahora\nCancelar = no devolver (lo resolvés vos)`);
+        }
         // Return products to inventory
         sale.items.forEach(item => {
             const prod = state.products.find(p => p.id === item.id);
@@ -426,16 +441,52 @@ async function voidSale() {
         renderHistory();
         if (typeof renderCustomers === 'function') renderCustomers();
         playScanSound('fail');
-        if (!facturada) {
-            alert(`Venta ${saleId} anulada con éxito. Stock devuelto.`);
+        const mensajes = [`Venta ${saleId} anulada con éxito. Stock devuelto.`];
+        if (!facturada && !devolverMp) {
+            alert(mensajes[0]);
             return;
         }
-        const nc = await emitirNotaCreditoDeVenta(sale);
-        if (nc.estado === 'emitida') {
-            alert(`Venta ${saleId} anulada con éxito. Stock devuelto.\n\nNota de crédito ${nc.letra || ''} emitida: ${nc.nro}\nCAE: ${nc.cae}`);
-        } else {
-            alert(`Venta ${saleId} anulada con éxito. Stock devuelto.\n\n⚠️ No se pudo emitir la nota de crédito: ${nc.error}\nQueda pendiente: reintentala desde el Historial de Ventas.`);
+        if (devolverMp) {
+            const dev = await devolverPagoMpDeVenta(sale);
+            mensajes.push(dev.estado === 'devuelta'
+                ? `Dinero devuelto al cliente por Mercado Pago.`
+                : `⚠️ No se pudo devolver el dinero por Mercado Pago: ${dev.error}\nQueda pendiente: reintentalo desde el Historial de Ventas.`);
         }
+        if (facturada) {
+            const nc = await emitirNotaCreditoDeVenta(sale);
+            mensajes.push(nc.estado === 'emitida'
+                ? `Nota de crédito ${nc.letra || ''} emitida: ${nc.nro}\nCAE: ${nc.cae}`
+                : `⚠️ No se pudo emitir la nota de crédito: ${nc.error}\nQueda pendiente: reintentala desde el Historial de Ventas.`);
+        }
+        alert(mensajes.join('\n\n'));
     }
 }
+
+/**
+ * Devuelve el cobro con QR de Mercado Pago de una venta anulada.
+ * Guarda el resultado en sale.mercadoPago.devolucion ({ estado: 'devuelta' | 'pendiente', ... }).
+ */
+async function devolverPagoMpDeVenta(sale) {
+    const r = typeof invocarMercadoPago === 'function'
+        ? await invocarMercadoPago('refund_order', { order_id: sale.mercadoPago.order_id, sale_id: sale.id })
+        : { ok: false, error: 'Mercado Pago no disponible.' };
+    sale.mercadoPago.devolucion = r.ok && r.refunded
+        ? { estado: 'devuelta', monto: Number(r.refunded_amount) || Number(sale.mercadoPago.amount) || 0, fecha: new Date().toISOString() }
+        : { estado: 'pendiente', error: r.error || 'Mercado Pago no confirmó la devolución.', fecha: new Date().toISOString() };
+    await saveDatabase();
+    renderHistory();
+    return sale.mercadoPago.devolucion;
+}
+
+window.retryRefundMp = async function (saleId) {
+    const sale = state.sales.find(s => s.id === saleId);
+    if (!sale || sale.status !== 'voided' || !sale.mercadoPago || (sale.mercadoPago.devolucion && sale.mercadoPago.devolucion.estado === 'devuelta')) {
+        alert('Esta venta no tiene una devolución de Mercado Pago pendiente.');
+        return;
+    }
+    const currency = (state.settings && state.settings.currency) || '$';
+    if (!confirm(`¿Devolver ${currency}${(Number(sale.mercadoPago.amount) || 0).toFixed(2)} al cliente por Mercado Pago (venta ${saleId})?`)) return;
+    const dev = await devolverPagoMpDeVenta(sale);
+    alert(dev.estado === 'devuelta' ? 'Dinero devuelto al cliente por Mercado Pago.' : 'No se pudo devolver: ' + dev.error);
+};
 

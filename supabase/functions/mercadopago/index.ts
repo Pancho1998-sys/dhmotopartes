@@ -16,6 +16,9 @@
 //   reconcile     -> actualiza cobros que quedaron esperando y devuelve los
 //                    cobros PAGADOS que no quedaron asignados a ninguna venta
 //   resolve_order -> el administrador marca un cobro sin venta como revisado
+//   refund_order  -> devuelve el dinero de un cobro (total). Cualquier usuario
+//                    puede devolver el cobro de una venta que anula; los cobros
+//                    sin venta, solo el administrador.
 //
 // El estado de un cobro SIEMPRE se consulta a Mercado Pago con la clave de la
 // tienda: el navegador nunca puede marcar un cobro como pagado.
@@ -472,6 +475,45 @@ async function actionResolveOrder(caller: Caller, body: { order_id?: unknown; no
   return json(200, { ok: true });
 }
 
+async function actionRefundOrder(caller: Caller, body: { order_id?: unknown; sale_id?: unknown }): Promise<Response> {
+  const row = await getOrderRow(caller, body.order_id);
+  if (!row) return json(404, { ok: false, error: "Cobro no encontrado." });
+  const saleId = String(body.sale_id ?? "");
+  const esAdmin = ADMIN_ROLES.includes(caller.role);
+  if (row.sale_id && !String(row.sale_id).startsWith("REVISADO") && row.sale_id !== saleId) {
+    return json(409, { ok: false, error: "El cobro corresponde a otra venta." });
+  }
+  if (!row.sale_id && !esAdmin) {
+    return json(403, { ok: false, error: "Solo el administrador puede devolver un cobro sin venta." });
+  }
+  const { acc, res } = await requireAccount(caller);
+  if (!acc) return res!;
+
+  // Estado actual antes de devolver (evita devolver dos veces)
+  let got = await mp(acc.access_token, "GET", `/v1/orders/${row.order_id}`);
+  if (!got.ok) return json(502, { ok: false, error: mpError(got, "No se pudo consultar el cobro") });
+  let r = resumirOrden(got.data);
+  if (r.status === "refunded") {
+    await guardarResumen(row.order_id, r);
+    return json(200, { ...respuestaOrden(row, r), refunded: true, already: true });
+  }
+  if (r.status !== "processed") {
+    await guardarResumen(row.order_id, r);
+    return json(409, { ok: false, error: `El cobro no está pagado (estado: ${r.status}).` });
+  }
+
+  const ref = await mp(acc.access_token, "POST", `/v1/orders/${row.order_id}/refund`, undefined, true);
+  if (!ref.ok) return json(422, { ok: false, error: mpError(ref, "Mercado Pago no pudo hacer la devolución") });
+  got = await mp(acc.access_token, "GET", `/v1/orders/${row.order_id}`);
+  r = got.ok ? resumirOrden(got.data) : resumirOrden(ref.data);
+  await guardarResumen(row.order_id, r);
+  const devuelto = r.status === "refunded" || r.refunded_amount > 0;
+  if (!row.sale_id) {
+    await supabase.from("mp_orders").update({ sale_id: "REVISADO: devuelto" }).eq("order_id", row.order_id);
+  }
+  return json(200, { ...respuestaOrden(row, r), refunded: devuelto });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json(405, { ok: false, error: "Método no permitido" });
@@ -490,6 +532,7 @@ Deno.serve(async (req) => {
       case "link_sale": return await actionLinkSale(caller, body);
       case "reconcile": return await actionReconcile(caller);
       case "resolve_order": return await actionResolveOrder(caller, body);
+      case "refund_order": return await actionRefundOrder(caller, body);
       default: return json(400, { ok: false, error: "Acción desconocida" });
     }
   } catch (e) {

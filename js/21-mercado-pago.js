@@ -391,7 +391,8 @@ function renderMpPendientes() {
             <td style="font-weight: 700;">${currency}${(Number(o.amount) || 0).toFixed(2)}</td>
             <td>Op. ${limpio(o.payment_id || o.order_id)}</td>
             <td style="text-align: right; white-space: nowrap;">
-                ${esAdmin ? `<button class="btn btn-secondary btn-outline" style="padding: 2px 8px; font-size: 12px;" data-order="${limpio(o.order_id)}" onclick="mpMarcarRevisado(this.dataset.order)">Ya lo resolví</button>` : ''}
+                ${esAdmin ? `<button class="btn btn-danger btn-outline" style="padding: 2px 8px; font-size: 12px;" data-order="${limpio(o.order_id)}" onclick="mpDevolverCobroSinVenta(this.dataset.order)">Devolver</button>
+                <button class="btn btn-secondary btn-outline" style="padding: 2px 8px; font-size: 12px;" data-order="${limpio(o.order_id)}" onclick="mpMarcarRevisado(this.dataset.order)">Ya lo resolví</button>` : ''}
             </td>
         </tr>`).join('');
     banner.innerHTML = `
@@ -403,6 +404,18 @@ function renderMpPendientes() {
         <table><tbody>${filas}</tbody></table>`;
     banner.style.display = '';
 }
+
+window.mpDevolverCobroSinVenta = async function (orderId) {
+    const o = mpCobrosSinVenta.find(x => x.order_id === orderId);
+    if (!o) return;
+    const currency = (state.settings && state.settings.currency) || '$';
+    if (!confirm(`¿Devolverle ${currency}${(Number(o.amount) || 0).toFixed(2)} al cliente por Mercado Pago?`)) return;
+    const r = await invocarMercadoPago('refund_order', { order_id: orderId });
+    if (!r.ok || !r.refunded) { alert('No se pudo devolver: ' + (r.error || 'Mercado Pago no confirmó la devolución.')); return; }
+    mpCobrosSinVenta = mpCobrosSinVenta.filter(x => x.order_id !== orderId);
+    renderMpPendientes();
+    alert('Dinero devuelto al cliente por Mercado Pago.');
+};
 
 window.mpMarcarRevisado = async function (orderId) {
     const nota = prompt('Cobro marcado como resuelto. Nota opcional (por ejemplo, la venta donde se registró):', '');

@@ -341,7 +341,7 @@ function renderReceipt(sale, settings) {
                         ` : ''}
                     `;
                 })()}
-                ${sale.mercadoPago ? `<div><strong>Op. Mercado Pago:</strong> ${String(sale.mercadoPago.payment_id || sale.mercadoPago.order_id).replace(/[^A-Za-z0-9_-]/g, '')}</div>` : ''}
+                ${sale.mercadoPago ? `<div><strong>Op. Mercado Pago:</strong> ${String(sale.mercadoPago.payment_id || sale.mercadoPago.order_id).replace(/[^A-Za-z0-9_-]/g, '')}${sale.mercadoPago.devolucion && sale.mercadoPago.devolucion.estado === 'devuelta' ? ' (dinero devuelto)' : ''}</div>` : ''}
             </div>
             
             ${(() => {
