@@ -1,8 +1,8 @@
 {
-  "version": "2026.12.5",
-  "url": "https://github.com/Pancho1998-sys/dhmotopartes/releases/download/v2026.12.5/DHMotopartes-Server.exe",
-  "sha256": "71640708c8a985e57ed381ddb53e0405bb210031eba017ec17d0c3ca8296087f",
-  "notes": "Facturacion A, B y C: receptor al cobrar, IVA por producto, QR de ARCA y nota de credito al anular",
+  "version": "2026.12.6",
+  "url": "https://github.com/Pancho1998-sys/dhmotopartes/releases/download/v2026.12.6/DHMotopartes-Server.exe",
+  "sha256": "eed2c58b422036312d864eb6940a42f5256acb0398b4b02afecfafd6033f696c",
+  "notes": "Cobro con QR de Mercado Pago en la caja: la venta se confirma sola al pagar, conciliacion y devolucion al anular",
   "signed": false,
-  "publishedAt": "2026-12-19T02:44:30.467Z"
+  "publishedAt": "2026-12-19T04:00:24.488Z"
 }
