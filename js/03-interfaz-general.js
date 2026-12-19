@@ -1379,6 +1379,7 @@ function selectCheckoutMethod(method) {
                 if (window.lucide) lucide.createIcons();
             }
         }
+        if (typeof actualizarAvisoQrMp === 'function') actualizarAvisoQrMp(method === 'mercadopago');
         document.getElementById('checkout-confirm-btn').disabled = false;
     } else {
         if (cashSection) cashSection.style.display = 'none';

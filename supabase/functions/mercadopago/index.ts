@@ -9,6 +9,13 @@
 //   connect     -> valida la clave con Mercado Pago, crea la sucursal y la caja
 //                  para cobrar con QR y la guarda (admin / superadmin / saas_admin)
 //   disconnect  -> borra la clave de la tienda (admin / superadmin / saas_admin)
+//   create_order  -> genera el QR con el monto exacto (cualquier usuario de la tienda)
+//   order_status  -> consulta en Mercado Pago si el cliente ya pagó
+//   cancel_order  -> cancela un QR sin pagar (si ya estaba pagado, lo informa)
+//   link_sale     -> anota a qué venta del sistema corresponde el cobro
+//
+// El estado de un cobro SIEMPRE se consulta a Mercado Pago con la clave de la
+// tienda: el navegador nunca puede marcar un cobro como pagado.
 //
 // El Administrador SaaS puede operar sobre cualquier tienda mandando store_id.
 //
@@ -263,6 +270,158 @@ async function actionDisconnect(caller: Caller): Promise<Response> {
   return json(200, { ok: true, connected: false });
 }
 
+// ---------------------------------------------------------------------------
+// Cobros con QR
+// ---------------------------------------------------------------------------
+const MAX_AMOUNT = 100_000_000;
+const QR_MINUTES = 10;
+
+async function requireAccount(caller: Caller) {
+  const acc = await getAccount(caller.storeId);
+  if (!acc) return { acc: null, res: json(412, { ok: false, error: "SIN_CUENTA", message: "La tienda no tiene Mercado Pago conectado." }) };
+  return { acc, res: null };
+}
+
+async function getOrderRow(caller: Caller, orderId: unknown) {
+  if (typeof orderId !== "string" || !/^[A-Za-z0-9_\-]{4,80}$/.test(orderId)) return null;
+  const { data } = await supabase
+    .from("mp_orders")
+    .select("*")
+    .eq("order_id", orderId)
+    .eq("store_id", caller.storeId)
+    .maybeSingle();
+  return data;
+}
+
+// Resumen de una orden de Mercado Pago, en lo que el sistema necesita
+function resumirOrden(o: any) {
+  const pay = Array.isArray(o?.transactions?.payments) ? o.transactions.payments[0] : null;
+  const refunds = Array.isArray(o?.transactions?.refunds) ? o.transactions.refunds : [];
+  const refunded = refunds
+    .filter((r: any) => !r.status || r.status === "processed")
+    .reduce((s: number, r: any) => s + (Number(r.amount) || 0), 0);
+  const pm = pay?.payment_method;
+  return {
+    status: String(o?.status ?? "unknown"),
+    status_detail: o?.status_detail ? String(o.status_detail) : null,
+    payment_id: pay?.id ? String(pay.id) : null,
+    payment_method: pm ? String(pm.id || pm.type || "") || null : null,
+    refunded_amount: Math.round(refunded * 100) / 100,
+  };
+}
+
+async function guardarResumen(orderId: string, r: ReturnType<typeof resumirOrden>) {
+  await supabase.from("mp_orders").update({
+    status: r.status,
+    status_detail: r.status_detail,
+    payment_id: r.payment_id,
+    payment_method: r.payment_method,
+    refunded_amount: r.refunded_amount,
+    updated_at: new Date().toISOString(),
+  }).eq("order_id", orderId);
+}
+
+function respuestaOrden(row: any, r: ReturnType<typeof resumirOrden>) {
+  return {
+    ok: true,
+    order_id: row.order_id,
+    amount: Number(row.amount),
+    status: r.status,
+    status_detail: r.status_detail,
+    paid: r.status === "processed" || r.status === "refunded",
+    payment_id: r.payment_id,
+    payment_method: r.payment_method,
+    refunded_amount: r.refunded_amount,
+    sale_id: row.sale_id ?? null,
+  };
+}
+
+async function actionCreateOrder(caller: Caller, body: { amount?: unknown; description?: unknown }): Promise<Response> {
+  const { acc, res } = await requireAccount(caller);
+  if (!acc) return res!;
+  const amount = Math.round(Number(body.amount) * 100) / 100;
+  if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) {
+    return json(422, { ok: false, error: "Monto inválido para cobrar con QR." });
+  }
+  const description = String(body.description ?? "Compra").replace(/[^\p{L}\p{N} .,#\-]/gu, "").trim().slice(0, 150) || "Compra";
+  const rand = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
+  const externalReference = `DHM-${caller.storeId.replace(/-/g, "").slice(0, 12)}-${Date.now()}-${rand}`;
+  const total = amount.toFixed(2);
+
+  const created = await mp(acc.access_token, "POST", "/v1/orders", {
+    type: "qr",
+    external_reference: externalReference,
+    description,
+    total_amount: total,
+    expiration_time: `PT${QR_MINUTES}M`,
+    config: { qr: { external_pos_id: acc.external_pos_id, mode: "dynamic" } },
+    transactions: { payments: [{ amount: total }] },
+  }, true);
+  const qrData = created.data?.type_response?.qr_data;
+  if (!created.ok || !created.data?.id || !qrData) {
+    return json(422, { ok: false, error: mpError(created, "Mercado Pago no pudo generar el QR") });
+  }
+  const orderId = String(created.data.id);
+  const { error } = await supabase.from("mp_orders").insert({
+    order_id: orderId,
+    store_id: caller.storeId,
+    external_reference: externalReference,
+    amount,
+    status: String(created.data.status ?? "created"),
+    status_detail: created.data.status_detail ?? null,
+    created_by: caller.userId,
+  });
+  if (error) {
+    // Sin registro no se puede verificar el pago: se cancela el QR recién creado
+    await mp(acc.access_token, "POST", `/v1/orders/${orderId}/cancel`, undefined, true);
+    return json(500, { ok: false, error: "No se pudo registrar el cobro: " + error.message });
+  }
+  return json(200, {
+    ok: true,
+    order_id: orderId,
+    qr_data: qrData,
+    amount,
+    expires_in: QR_MINUTES * 60,
+    status: String(created.data.status ?? "created"),
+  });
+}
+
+async function actionOrderStatus(caller: Caller, body: { order_id?: unknown }): Promise<Response> {
+  const row = await getOrderRow(caller, body.order_id);
+  if (!row) return json(404, { ok: false, error: "Cobro no encontrado." });
+  const { acc, res } = await requireAccount(caller);
+  if (!acc) return res!;
+  const got = await mp(acc.access_token, "GET", `/v1/orders/${row.order_id}`);
+  if (!got.ok) return json(502, { ok: false, error: mpError(got, "No se pudo consultar el cobro") });
+  const r = resumirOrden(got.data);
+  await guardarResumen(row.order_id, r);
+  return json(200, respuestaOrden(row, r));
+}
+
+async function actionCancelOrder(caller: Caller, body: { order_id?: unknown }): Promise<Response> {
+  const row = await getOrderRow(caller, body.order_id);
+  if (!row) return json(404, { ok: false, error: "Cobro no encontrado." });
+  const { acc, res } = await requireAccount(caller);
+  if (!acc) return res!;
+  // Si el cliente pagó justo antes de cancelar, la cancelación falla y el estado lo dice
+  await mp(acc.access_token, "POST", `/v1/orders/${row.order_id}/cancel`, undefined, true);
+  const got = await mp(acc.access_token, "GET", `/v1/orders/${row.order_id}`);
+  if (!got.ok) return json(502, { ok: false, error: mpError(got, "No se pudo confirmar la cancelación") });
+  const r = resumirOrden(got.data);
+  await guardarResumen(row.order_id, r);
+  return json(200, respuestaOrden(row, r));
+}
+
+async function actionLinkSale(caller: Caller, body: { order_id?: unknown; sale_id?: unknown }): Promise<Response> {
+  const row = await getOrderRow(caller, body.order_id);
+  if (!row) return json(404, { ok: false, error: "Cobro no encontrado." });
+  const saleId = String(body.sale_id ?? "").slice(0, 60);
+  if (!saleId) return json(422, { ok: false, error: "Falta la venta." });
+  if (row.sale_id && row.sale_id !== saleId) return json(409, { ok: false, error: "El cobro ya está asignado a otra venta." });
+  await supabase.from("mp_orders").update({ sale_id: saleId, updated_at: new Date().toISOString() }).eq("order_id", row.order_id);
+  return json(200, { ok: true });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json(405, { ok: false, error: "Método no permitido" });
@@ -275,6 +434,10 @@ Deno.serve(async (req) => {
       case "status": return await actionStatus(caller);
       case "connect": return await actionConnect(caller, body);
       case "disconnect": return await actionDisconnect(caller);
+      case "create_order": return await actionCreateOrder(caller, body);
+      case "order_status": return await actionOrderStatus(caller, body);
+      case "cancel_order": return await actionCancelOrder(caller, body);
+      case "link_sale": return await actionLinkSale(caller, body);
       default: return json(400, { ok: false, error: "Acción desconocida" });
     }
   } catch (e) {

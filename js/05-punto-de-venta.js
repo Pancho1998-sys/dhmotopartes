@@ -620,6 +620,12 @@ function openCheckoutModal() {
 
     document.getElementById('checkout-total-display').textContent = `${state.settings.currency}${checkoutTotalVal.toFixed(2)}`;
     if (typeof prepararCobroFiscal === 'function') prepararCobroFiscal();
+    if (typeof mpCargarEstado === 'function') {
+        mpCargarEstado().then(() => {
+            const active = document.querySelector('#checkout-method-selector .method-btn.active');
+            actualizarAvisoQrMp(!!active && active.dataset.method === 'mercadopago');
+        });
+    }
 
     // Render Quick Cash buttons (rounding bills in cash)
     const quickContainer = document.getElementById('quick-cash-container');
@@ -988,6 +994,7 @@ function recalculateMixedPayments() {
 
     const digitalInfo = document.getElementById('checkout-digital-info');
     const digitalRow = rawRows.find(r => r.amount > 0 && (r.method === 'transfer' || r.method === 'mercadopago'));
+    if (typeof actualizarAvisoQrMp === 'function') actualizarAvisoQrMp(rawRows.some(r => r.amount > 0 && r.method === 'mercadopago'));
     if (digitalInfo) {
         if (digitalRow) {
             digitalInfo.style.display = 'block';
@@ -1130,6 +1137,22 @@ async function processCheckout() {
         }
     }
 
+    // Mercado Pago con QR: el cliente paga ANTES de registrar la venta (si no paga, no se toca nada)
+    let pagoMp = null;
+    const mpAmount = Math.round(salePayments.filter(p => p.method === 'mercadopago').reduce((s, p) => s + p.amount, 0) * 100) / 100;
+    if (mpAmount > 0 && typeof cobrarConQrMp === 'function' && (await mpCargarEstado()).conectado) {
+        const confirmBtnMp = document.getElementById('checkout-confirm-btn');
+        if (confirmBtnMp) confirmBtnMp.disabled = true;
+        const storeLabel = (state.settings && state.settings.storeName) || 'Local';
+        const res = await cobrarConQrMp(mpAmount, `Compra en ${storeLabel}`);
+        if (confirmBtnMp) confirmBtnMp.disabled = false;
+        if (res.ok) {
+            pagoMp = res.pago;
+        } else if (res.motivo !== 'manual') {
+            return; // cobro cancelado: la venta no se registra
+        }
+    }
+
     // Deduct stock in catalog database
     const stockSourceSelect = document.getElementById('cart-stock-source-select');
     const stockSource = stockSourceSelect ? stockSourceSelect.value : 'local';
@@ -1206,6 +1229,9 @@ async function processCheckout() {
         status: "completed",
         stockSource: stockSource
     };
+    if (pagoMp) {
+        saleRecord.mercadoPago = { ...pagoMp, estado: 'aprobado', fecha: new Date().toISOString() };
+    }
 
     // Check if electronic invoice is requested
     const emitInvoiceCheckbox = document.getElementById('checkout-emit-invoice');
@@ -1258,6 +1284,7 @@ async function processCheckout() {
 
     // Persist to local DB
     saveDatabase();
+    if (pagoMp) invocarMercadoPago('link_sale', { order_id: pagoMp.order_id, sale_id: transactionId });
 
     // Close checkout and clear cart
     closeModal('modal-checkout');

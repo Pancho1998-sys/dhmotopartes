@@ -43,7 +43,7 @@ async function invocarMercadoPago(action, payload = {}) {
 async function mpCargarEstado(force = false) {
     if (mpEstado.cargado && !force) return mpEstado;
     const r = await invocarMercadoPago('status');
-    mpEstado.cargado = true;
+    mpEstado.cargado = !!r.ok; // si falló (sin internet), se vuelve a consultar la próxima vez
     mpEstado.conectado = !!(r.ok && r.connected);
     mpEstado.nickname = r.ok ? (r.nickname || null) : null;
     mpEstado.error = r.ok ? null : r.error;
@@ -172,4 +172,188 @@ window.saasMercadoPago = async function (storeId, storeName) {
         return desconectarMp(storeId, storeName);
     }
     abrirConexionMp(storeId, storeName);
+};
+
+// ---------------------------------------------------------------------------
+// Cobro con QR en la caja
+// ---------------------------------------------------------------------------
+let MP_POLL_MS = 2500; // cada cuánto se pregunta si el cliente ya pagó
+const qrMp = { activo: false, orderId: null, amount: 0, description: '', resolve: null, timer: null, expiresAt: 0, consultando: false };
+
+function qrMpEls() {
+    return {
+        modal: document.getElementById('modal-mp-qr'),
+        amount: document.getElementById('mp-qr-amount'),
+        image: document.getElementById('mp-qr-image'),
+        status: document.getElementById('mp-qr-status'),
+        timer: document.getElementById('mp-qr-timer'),
+        retry: document.getElementById('mp-qr-retry-btn'),
+        manual: document.getElementById('mp-qr-manual-btn'),
+        check: document.getElementById('mp-qr-check-btn')
+    };
+}
+
+function qrMpEstado(texto, tipo) {
+    const el = qrMpEls();
+    el.status.className = 'mp-qr-status' + (tipo ? ' is-' + tipo : '');
+    el.status.textContent = texto;
+}
+
+// Aviso en el cobro: con Mercado Pago conectado, al confirmar sale el QR
+function actualizarAvisoQrMp(usaMercadoPago) {
+    const hint = document.getElementById('checkout-mp-qr-hint');
+    if (hint) hint.style.display = usaMercadoPago && mpEstado.conectado ? '' : 'none';
+}
+
+/**
+ * Muestra el QR por el monto y espera. Resuelve con:
+ *   { ok: true, pago: { order_id, payment_id, payment_method, amount } }  -> el cliente pagó
+ *   { ok: false, motivo: 'cancelado' }  -> no se cobra (no registrar la venta)
+ *   { ok: false, motivo: 'manual' }     -> se cobró por otro medio, confirmado por el cajero
+ */
+function cobrarConQrMp(amount, description) {
+    return new Promise((resolve) => {
+        qrMp.activo = true;
+        qrMp.resolve = resolve;
+        qrMp.amount = Math.round(amount * 100) / 100;
+        qrMp.description = description || 'Compra';
+        qrMp.orderId = null;
+        openModal('modal-mp-qr');
+        generarQrMp();
+    });
+}
+
+async function generarQrMp() {
+    const el = qrMpEls();
+    const currency = (state.settings && state.settings.currency) || '$';
+    clearTimeout(qrMp.timer);
+    el.amount.textContent = `${currency}${qrMp.amount.toFixed(2)}`;
+    el.image.innerHTML = '';
+    el.timer.textContent = '';
+    el.retry.style.display = 'none';
+    el.manual.style.display = 'none';
+    el.check.style.display = 'none';
+    qrMpEstado('Generando QR...', 'wait');
+
+    const r = await invocarMercadoPago('create_order', { amount: qrMp.amount, description: qrMp.description });
+    if (!qrMp.activo) {
+        // El cajero cerró mientras se generaba: no dejar un QR cobrable suelto
+        if (r.ok && r.order_id) invocarMercadoPago('cancel_order', { order_id: r.order_id });
+        return;
+    }
+    if (!r.ok) {
+        qrMpEstado(`No se pudo generar el QR: ${r.message || r.error}`, 'error');
+        el.retry.style.display = '';
+        el.manual.style.display = '';
+        return;
+    }
+    qrMp.orderId = r.order_id;
+    qrMp.expiresAt = Date.now() + (Number(r.expires_in) || 600) * 1000;
+    try {
+        const qr = qrcode(0, 'M');
+        qr.addData(r.qr_data);
+        qr.make();
+        el.image.innerHTML = qr.createImgTag(5, 8, 'QR de Mercado Pago');
+    } catch (e) {
+        el.image.textContent = 'No se pudo dibujar el QR.';
+    }
+    el.check.style.display = '';
+    qrMpEstado('Esperando que el cliente escanee y pague...', 'wait');
+    programarConsultaQrMp();
+}
+
+function programarConsultaQrMp() {
+    clearTimeout(qrMp.timer);
+    qrMp.timer = setTimeout(() => consultarQrMp(), MP_POLL_MS);
+}
+
+function actualizarTimerQrMp() {
+    const el = qrMpEls();
+    const seg = Math.max(0, Math.round((qrMp.expiresAt - Date.now()) / 1000));
+    el.timer.textContent = seg > 0 ? `El QR vence en ${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}` : '';
+}
+
+async function consultarQrMp() {
+    if (!qrMp.activo || !qrMp.orderId) return;
+    // Cerrado con Escape u otro atajo: se cancela el cobro
+    if (!qrMpEls().modal.classList.contains('active')) return cancelarQrMp();
+    if (qrMp.consultando) return;
+    qrMp.consultando = true;
+    const r = await invocarMercadoPago('order_status', { order_id: qrMp.orderId });
+    qrMp.consultando = false;
+    if (!qrMp.activo) return;
+    actualizarTimerQrMp();
+
+    if (r.ok && r.paid) return pagoAprobadoQrMp(r);
+    if (r.ok && ['expired', 'canceled', 'failed'].includes(r.status)) {
+        const el = qrMpEls();
+        qrMpEstado(r.status === 'expired' ? 'El QR venció sin que se pagara.' : 'El cobro fue cancelado o rechazado.', 'error');
+        el.image.innerHTML = '';
+        el.check.style.display = 'none';
+        el.retry.style.display = '';
+        el.manual.style.display = '';
+        return;
+    }
+    if (!r.ok) qrMpEstado('Sin respuesta de Mercado Pago, reintentando...', 'wait');
+    else qrMpEstado('Esperando que el cliente escanee y pague...', 'wait');
+    programarConsultaQrMp();
+}
+
+function pagoAprobadoQrMp(r) {
+    qrMpEstado('✓ Pago aprobado', 'ok');
+    if (typeof playScanSound === 'function') playScanSound('success');
+    finalizarQrMp({
+        ok: true,
+        pago: {
+            order_id: r.order_id || qrMp.orderId,
+            payment_id: r.payment_id || null,
+            payment_method: r.payment_method || null,
+            amount: Number(r.amount) || qrMp.amount
+        }
+    });
+}
+
+function finalizarQrMp(resultado) {
+    qrMp.activo = false;
+    clearTimeout(qrMp.timer);
+    closeModal('modal-mp-qr', false);
+    const resolve = qrMp.resolve;
+    qrMp.resolve = null;
+    if (resolve) resolve(resultado);
+}
+
+window.verificarQrMp = function () {
+    clearTimeout(qrMp.timer);
+    consultarQrMp();
+};
+
+window.reintentarQrMp = function () {
+    if (!qrMp.activo) return;
+    generarQrMp();
+};
+
+window.cancelarQrMp = async function () {
+    if (!qrMp.activo) { closeModal('modal-mp-qr', false); return; }
+    clearTimeout(qrMp.timer);
+    if (qrMp.orderId) {
+        qrMpEstado('Cancelando el QR...', 'wait');
+        const r = await invocarMercadoPago('cancel_order', { order_id: qrMp.orderId });
+        if (!qrMp.activo) return;
+        if (r.ok && r.paid) {
+            alert('El cliente ya había pagado: se registra la venta.');
+            return pagoAprobadoQrMp(r);
+        }
+        if (!r.ok && !confirm(`No se pudo confirmar la cancelación con Mercado Pago (${r.error}).\n\nSi el cliente llega a pagar, el pago va a figurar en Mercado Pago.\n¿Cerrar el cobro de todos modos?`)) {
+            if (!qrMpEls().modal.classList.contains('active')) openModal('modal-mp-qr');
+            programarConsultaQrMp();
+            return;
+        }
+    }
+    finalizarQrMp({ ok: false, motivo: 'cancelado' });
+};
+
+window.cobroManualMp = function () {
+    const currency = (state.settings && state.settings.currency) || '$';
+    if (!confirm(`¿Confirmás que el cliente pagó ${currency}${qrMp.amount.toFixed(2)} por otro medio (alias o transferencia)?\n\nLa venta se registra como Mercado Pago sin verificación automática.`)) return;
+    finalizarQrMp({ ok: false, motivo: 'manual' });
 };

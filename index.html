@@ -12,7 +12,7 @@
     <!-- Lucide Icons (Local bundle for offline support) -->
     <script src="lucide.min.js?v=d211773356"></script>
     <!-- SheetJS for Excel import/export (loaded dynamically when needed) -->
-    <link rel="stylesheet" href="style.css?v=4f026b5082">
+    <link rel="stylesheet" href="style.css?v=bbec9a0b90">
     <!-- Dynamic custom styles for SaaS branding -->
     <style id="custom-brand-styles"></style>
 </head>
@@ -2175,6 +2175,29 @@
         </div>
     </div>
 
+    <!-- Cobro con QR de Mercado Pago -->
+    <div class="modal-backdrop" id="modal-mp-qr">
+        <div class="modal-box modal-small" style="max-width: 400px;">
+            <div class="modal-header">
+                <h3 class="modal-title"><i data-lucide="qr-code" class="icon-inline" style="color: #009ee3;"></i> Cobrar con Mercado Pago</h3>
+                <button class="btn-icon modal-close-btn" onclick="cancelarQrMp()" title="Cancelar cobro"><i data-lucide="x"></i></button>
+            </div>
+            <div class="modal-body" style="text-align: center;">
+                <div style="font-size: 13px; color: var(--text-muted);">Monto a cobrar</div>
+                <div id="mp-qr-amount" style="font-size: 30px; font-weight: 800; margin-bottom: 8px;">$0.00</div>
+                <div id="mp-qr-image" class="mp-qr-image"></div>
+                <div id="mp-qr-status" class="mp-qr-status">Generando QR...</div>
+                <div id="mp-qr-timer" class="small text-muted" style="margin-top: 4px;"></div>
+            </div>
+            <div class="modal-footer" style="flex-wrap: wrap; gap: 6px;">
+                <button class="btn btn-secondary btn-outline" id="mp-qr-cancel-btn" onclick="cancelarQrMp()">Cancelar cobro</button>
+                <button class="btn btn-secondary" id="mp-qr-check-btn" onclick="verificarQrMp()"><i data-lucide="refresh-cw"></i> Verificar pago</button>
+                <button class="btn btn-secondary btn-outline" id="mp-qr-retry-btn" onclick="reintentarQrMp()" style="display: none;"><i data-lucide="rotate-ccw"></i> Nuevo QR</button>
+                <button class="btn btn-secondary btn-outline" id="mp-qr-manual-btn" onclick="cobroManualMp()" style="display: none;" title="El cliente pagó por otro medio (alias / transferencia)">Cobrar sin QR</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 1. CHECKOUT MODAL -->
     <div class="modal-backdrop" id="modal-checkout">
         <div class="modal-box modal-medium">
@@ -2264,6 +2287,9 @@
                             Alias: <strong id="checkout-digital-alias" style="letter-spacing: 0.5px;">DHMOTOPARTES</strong>
                             <span style="margin: 0 8px; color: var(--border-color);">|</span>
                             Titular: <strong id="checkout-digital-holder">DANIEL OSCAR HIDALGO</strong>
+                        </div>
+                        <div id="checkout-mp-qr-hint" style="display: none; margin-top: 6px; color: #0284c7; font-weight: 600;">
+                            Mercado Pago conectado: al confirmar se muestra el QR con el monto y la venta se registra sola cuando el cliente paga.
                         </div>
                     </div>
 
@@ -3673,9 +3699,9 @@
     <!-- Lógica del sistema, dividida por módulos (se cargan en este orden) -->
     <script src="js/01-nucleo.js?v=d98659eee7"></script>
     <script src="js/02-inicio-y-sincronizacion.js?v=5a59ddf381"></script>
-    <script src="js/03-interfaz-general.js?v=ec20aed9a6"></script>
+    <script src="js/03-interfaz-general.js?v=2232bd5c11"></script>
     <script src="js/04-dashboard.js?v=0af61145f3"></script>
-    <script src="js/05-punto-de-venta.js?v=cf23911f83"></script>
+    <script src="js/05-punto-de-venta.js?v=710dcbe8ad"></script>
     <script src="js/06-inventario.js?v=08559ee297"></script>
     <script src="js/07-clientes-y-proveedores.js?v=7a4755248a"></script>
     <script src="js/08-historial-de-ventas.js?v=3a95d35bc3"></script>
@@ -3689,7 +3715,7 @@
     <script src="js/16-talles-y-combos.js?v=b31bc4e64f"></script>
     <script src="js/17-reportes.js?v=db32710845"></script>
     <script src="js/20-cobro-fiscal.js?v=5bdbb09027"></script>
-    <script src="js/21-mercado-pago.js?v=08efb83bd9"></script>
+    <script src="js/21-mercado-pago.js?v=f14ec422b8"></script>
     <script src="js/19-reglas-fiscales.js?v=230a2a30ad"></script>
     <script src="js/18-respaldos-y-actualizacion.js?v=ba73ecd56e"></script>
 </body>

@@ -3560,3 +3560,9 @@ body.role-cajero #inventory-table td:nth-child(8) {
 .mp-status-box { padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border-color); font-size: 13px; font-weight: 600; }
 .mp-status-box.is-ok { color: #059669; border-color: rgba(5, 150, 105, 0.4); }
 .mp-status-box.is-error { color: #dc2626; border-color: rgba(220, 38, 38, 0.4); }
+.mp-qr-image { display: flex; align-items: center; justify-content: center; min-height: 230px; background: #fff; border-radius: 8px; padding: 10px; margin: 0 auto; max-width: 260px; }
+.mp-qr-image img { width: 230px; height: 230px; image-rendering: pixelated; }
+.mp-qr-status { margin-top: 10px; font-weight: 700; font-size: 14px; }
+.mp-qr-status.is-ok { color: #059669; }
+.mp-qr-status.is-error { color: #dc2626; }
+.mp-qr-status.is-wait { color: #0284c7; }
