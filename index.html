@@ -12,7 +12,7 @@
     <!-- Lucide Icons (Local bundle for offline support) -->
     <script src="lucide.min.js?v=d211773356"></script>
     <!-- SheetJS for Excel import/export (loaded dynamically when needed) -->
-    <link rel="stylesheet" href="style.css?v=596bb741ef">
+    <link rel="stylesheet" href="style.css?v=4f026b5082">
     <!-- Dynamic custom styles for SaaS branding -->
     <style id="custom-brand-styles"></style>
 </head>
@@ -1744,6 +1744,31 @@
                             </div>
                         </div>
 
+                        <!-- Mercado Pago: cobro con QR en la caja -->
+                        <div class="dashboard-panel" id="config-mp-panel">
+                            <div class="panel-header">
+                                <h3 class="panel-title"><i data-lucide="qr-code" class="text-muted icon-inline" style="color: #009ee3;"></i> Mercado Pago: cobro con QR</h3>
+                            </div>
+                            <div class="panel-body">
+                                <div id="mp-settings-status" class="mp-status-box">Consultando...</div>
+                                <p class="small text-muted" style="margin: 8px 0 12px 0;">
+                                    Al cobrar con Mercado Pago el sistema muestra un QR con el monto exacto y la venta se confirma sola cuando el cliente paga.
+                                    El dinero va directo a la cuenta de Mercado Pago de esta tienda. La clave de acceso queda guardada solo en el servidor.
+                                </p>
+                                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                    <button type="button" class="btn btn-primary" id="mp-connect-btn" onclick="abrirConexionMp()">
+                                        <i data-lucide="link"></i> <span>Conectar cuenta</span>
+                                    </button>
+                                    <button type="button" class="btn btn-secondary" id="mp-test-btn" onclick="probarConexionMp()" style="display: none;">
+                                        <i data-lucide="refresh-cw"></i> Probar conexión
+                                    </button>
+                                    <button type="button" class="btn btn-danger btn-outline" id="mp-disconnect-btn" onclick="desconectarMp()" style="display: none;">
+                                        <i data-lucide="unlink"></i> Desconectar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- AI & Gemini Vision Scanner Card -->
                         <div class="dashboard-panel">
                             <div class="panel-header">
@@ -2074,6 +2099,78 @@
             <div class="modal-footer">
                 <button class="btn btn-secondary btn-outline" data-close-modal="modal-saas-store">Cancelar</button>
                 <button class="btn btn-primary" onclick="createNewSaasStore()">Crear Empresa</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Conectar Mercado Pago (Configuración o panel SaaS) -->
+    <div class="modal-backdrop" id="modal-mp-connect">
+        <div class="modal-box modal-medium">
+            <div class="modal-header">
+                <h3 class="modal-title">Conectar Mercado Pago <span id="mp-connect-store-label" class="text-muted" style="font-size: 13px;"></span></h3>
+                <button class="btn-icon modal-close-btn" data-close-modal="modal-mp-connect"><i data-lucide="x"></i></button>
+            </div>
+            <div class="modal-body">
+                <form id="mp-connect-form" onsubmit="event.preventDefault(); guardarConexionMp();" autocomplete="off">
+                    <div class="alert-info-box" style="margin-bottom: 12px;">
+                        <i data-lucide="info"></i>
+                        <p class="small">
+                            Entrá a <a href="https://www.mercadopago.com.ar/developers/panel/app" target="_blank" rel="noopener" style="color: var(--primary); text-decoration: underline;">Mercado Pago Developers → Tus integraciones</a>
+                            con la cuenta que recibe el dinero, creá (o abrí) una aplicación y copiá el <strong>Access Token de producción</strong> (empieza con <code>APP_USR-</code>).
+                            No lo compartas por chat ni por mail: pegalo solo acá.
+                        </p>
+                    </div>
+                    <div class="form-group">
+                        <label for="mp-access-token">Access Token de producción</label>
+                        <div style="display: flex; gap: 8px;">
+                            <input type="password" id="mp-access-token" required placeholder="APP_USR-..." style="flex: 1;" autocomplete="new-password" spellcheck="false">
+                            <button type="button" class="btn btn-secondary" onclick="togglePasswordVisibility('mp-access-token')" title="Mostrar / Ocultar">
+                                <i data-lucide="eye" style="width: 16px; height: 16px;"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <p class="small text-muted" style="margin: 4px 0 8px 0;">Dirección del local: Mercado Pago la pide para crear la caja donde se cobra con QR.</p>
+                    <div class="form-group">
+                        <label for="mp-store-name">Nombre del local</label>
+                        <input type="text" id="mp-store-name" required maxlength="60">
+                    </div>
+                    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 8px;">
+                        <div class="form-group">
+                            <label for="mp-street-name">Calle</label>
+                            <input type="text" id="mp-street-name" required maxlength="80">
+                        </div>
+                        <div class="form-group">
+                            <label for="mp-street-number">Número</label>
+                            <input type="text" id="mp-street-number" required maxlength="10">
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                        <div class="form-group">
+                            <label for="mp-city-name">Ciudad</label>
+                            <input type="text" id="mp-city-name" required maxlength="60">
+                        </div>
+                        <div class="form-group">
+                            <label for="mp-state-name">Provincia</label>
+                            <select id="mp-state-name" required></select>
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                        <div class="form-group">
+                            <label for="mp-latitude">Latitud (opcional)</label>
+                            <input type="text" id="mp-latitude" placeholder="-34.6037" inputmode="decimal">
+                        </div>
+                        <div class="form-group">
+                            <label for="mp-longitude">Longitud (opcional)</label>
+                            <input type="text" id="mp-longitude" placeholder="-58.3816" inputmode="decimal">
+                        </div>
+                    </div>
+                    <p class="small text-muted" style="margin: 0;">Latitud y longitud: en Google Maps, clic derecho sobre el local y copiá los números.</p>
+                    <div id="mp-connect-error" class="checkout-invoice-preview is-error" style="display: none; margin-top: 10px;"></div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary btn-outline" data-close-modal="modal-mp-connect">Cancelar</button>
+                <button class="btn btn-primary" id="mp-connect-submit" type="submit" form="mp-connect-form">Conectar</button>
             </div>
         </div>
     </div>
@@ -3576,7 +3673,7 @@
     <!-- Lógica del sistema, dividida por módulos (se cargan en este orden) -->
     <script src="js/01-nucleo.js?v=d98659eee7"></script>
     <script src="js/02-inicio-y-sincronizacion.js?v=5a59ddf381"></script>
-    <script src="js/03-interfaz-general.js?v=277a276f83"></script>
+    <script src="js/03-interfaz-general.js?v=ec20aed9a6"></script>
     <script src="js/04-dashboard.js?v=0af61145f3"></script>
     <script src="js/05-punto-de-venta.js?v=cf23911f83"></script>
     <script src="js/06-inventario.js?v=08559ee297"></script>
@@ -3587,11 +3684,12 @@
     <script src="js/11-metricas.js?v=61f14d18e5"></script>
     <script src="js/12-importacion-excel.js?v=986f0c3c55"></script>
     <script src="js/13-recepcion-con-ia.js?v=82cde6d8f7"></script>
-    <script src="js/14-cajeros-y-panel-saas.js?v=d58e3c2a75"></script>
+    <script src="js/14-cajeros-y-panel-saas.js?v=d0b460e271"></script>
     <script src="js/15-carrito-catalogo.js?v=7a35632c69"></script>
     <script src="js/16-talles-y-combos.js?v=b31bc4e64f"></script>
     <script src="js/17-reportes.js?v=db32710845"></script>
     <script src="js/20-cobro-fiscal.js?v=5bdbb09027"></script>
+    <script src="js/21-mercado-pago.js?v=08efb83bd9"></script>
     <script src="js/19-reglas-fiscales.js?v=230a2a30ad"></script>
     <script src="js/18-respaldos-y-actualizacion.js?v=ba73ecd56e"></script>
 </body>

@@ -227,6 +227,11 @@ async function loadSaasStores() {
                             };
                             return toggle('variants', 'shirt', 'Talles y colores') + toggle('inventoryPin', 'lock', 'Exigir código para modificar inventario');
                         })()}
+                        <button class="btn btn-secondary btn-outline btn-icon-only" data-store-id="${s.id}" data-store-name="${escHtml(s.name)}"
+                            onclick="saasMercadoPago(this.dataset.storeId, this.dataset.storeName)"
+                            title="Mercado Pago: conectar la cuenta de esta empresa para cobrar con QR" style="width: 28px; height: 28px; margin-left: 4px;">
+                            <i data-lucide="qr-code" style="width:12px; height:12px;"></i>
+                        </button>
                         <button class="btn btn-danger btn-outline btn-icon-only" data-store-id="${s.id}" data-store-name="${escHtml(s.name)}"
                             onclick="saasResetStore(this.dataset.storeId, this.dataset.storeName)"
                             title="Limpieza Total: borra productos, ventas y clientes de esta empresa" style="width: 28px; height: 28px; margin-left: 4px;">

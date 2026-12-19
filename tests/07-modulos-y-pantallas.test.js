@@ -19,10 +19,13 @@ defineTests(async (t) => {
         '15-carrito-catalogo': 'renderCatalogCart',
         '16-talles-y-combos': 'setVariantsEditorState',
         '17-reportes': 'renderReports',
-        '18-respaldos-y-actualizacion': 'checkExeUpdateBanner'
+        '18-respaldos-y-actualizacion': 'checkExeUpdateBanner',
+        '19-reglas-fiscales': 'ReglasFiscales.determinarComprobante',
+        '20-cobro-fiscal': 'prepararCobroFiscal',
+        '21-mercado-pago': 'renderMpSettings'
     };
     const faltanReal = Object.entries(porModulo).filter(([, fn]) => { try { return typeof eval(fn) !== 'function'; } catch (e) { return true; } });
-    t.eq(faltanReal.map(([m]) => m), [], 'Los 18 módulos cargaron (cada uno expone sus funciones)');
+    t.eq(faltanReal.map(([m]) => m), [], 'Los módulos cargaron (cada uno expone sus funciones)');
 
     // Datos de ejemplo para que las pantallas tengan qué mostrar
     t.resetState();

@@ -3555,3 +3555,8 @@ body.role-cajero #inventory-table td:nth-child(8) {
 }
 .checkout-invoice-preview.is-ok { color: #059669; }
 .checkout-invoice-preview.is-error { color: #dc2626; }
+
+/* Mercado Pago */
+.mp-status-box { padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border-color); font-size: 13px; font-weight: 600; }
+.mp-status-box.is-ok { color: #059669; border-color: rgba(5, 150, 105, 0.4); }
+.mp-status-box.is-error { color: #dc2626; border-color: rgba(220, 38, 38, 0.4); }

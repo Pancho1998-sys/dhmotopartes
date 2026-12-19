@@ -61,6 +61,7 @@ function handleRoute() {
             }
         }
         syncFiscalSettingsInputs();
+        if (typeof renderMpSettings === 'function') renderMpSettings();
     }
 
     // Toggle active link in sidebar
