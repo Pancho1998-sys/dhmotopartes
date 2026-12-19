@@ -26,6 +26,28 @@ class FacturadorElectronico {
 }
 
 /**
+ * Decide el comprobante de una venta con las reglas de ARCA (js/19-reglas-fiscales.js).
+ * El receptor sale de la venta (datos cargados en el cobro) o del cliente registrado.
+ */
+function resolverComprobanteDeVenta(venta, configFiscal) {
+    let receptor = venta.receptor || null;
+    if (!receptor) {
+        const customer = venta.customerId && typeof state !== 'undefined'
+            ? state.customers.find(c => c.id === venta.customerId)
+            : null;
+        receptor = window.ReglasFiscales.receptorDesdeCliente(customer);
+    }
+    const settings = (typeof state !== 'undefined' && state.settings) || {};
+    return window.ReglasFiscales.determinarComprobante({
+        emisorCond: configFiscal && configFiscal.iva_condition,
+        receptor,
+        total: venta.total,
+        letra: venta.letraSolicitada || 'auto',
+        umbralCF: settings.fiscalUmbralConsumidorFinal
+    });
+}
+
+/**
  * Facturador de simulación (Mock) para pruebas locales, homologación y modo offline.
  */
 class MockFacturador extends FacturadorElectronico {
@@ -41,6 +63,11 @@ class MockFacturador extends FacturadorElectronico {
                         success: false,
                         error: "Configuración fiscal incompleta (Falta CUIT o Punto de Venta)."
                     });
+                    return;
+                }
+                const comp = resolverComprobanteDeVenta(venta, configFiscal);
+                if (!comp.ok) {
+                    resolve({ success: false, error: comp.errores.join(' ') });
                     return;
                 }
 
@@ -62,7 +89,10 @@ class MockFacturador extends FacturadorElectronico {
                     nroComprobante: `${posStr}-${nroComStr}`,
                     cae: cae,
                     caeFchVto: vtoStr,
-                    entorno: configFiscal.environment || 'homologacion'
+                    entorno: configFiscal.environment || 'homologacion',
+                    letra: comp.letra,
+                    cbteTipo: comp.cbteTipo,
+                    receptor: { condIva: comp.condIva, docTipo: comp.docTipo, docNro: comp.docNro, nombre: comp.nombre }
                 });
             }, 1000);
         });
@@ -97,35 +127,15 @@ class ARCAFacturadorAPI extends FacturadorElectronico {
 
     async emitirComprobante(venta, configFiscal) {
         try {
-            // Determinar tipo de comprobante (cbte_tipo)
-            // 1=Fac A, 6=Fac B, 11=Fac C
-            let cbteTipo = 11; // Por defecto Factura C (Monotributo)
-            
-            // Cargar datos del cliente
-            let docTipo = 99; // Consumidor Final sin documento por defecto
-            let docNro = 0;
-            let condIvaReceptor = 5; // Consumidor Final por defecto
-
-            if (venta.customerId) {
-                // Si la venta tiene cliente, lo buscamos en el estado actual
-                const customer = state.customers.find(c => c.id === venta.customerId);
-                if (customer) {
-                    docTipo = parseInt(customer.doc_tipo) || 96; // DNI por defecto si no está especificado
-                    docNro = parseInt(String(customer.dni || '').replace(/\D/g, '')) || 0;
-                    condIvaReceptor = parseInt(customer.cond_iva_receptor) || 5; // Consumidor Final por defecto
-                }
+            // Tipo de comprobante y receptor según las reglas de ARCA (js/19-reglas-fiscales.js)
+            const comp = resolverComprobanteDeVenta(venta, configFiscal);
+            if (!comp.ok) {
+                return { success: false, error: comp.errores.join(' ') };
             }
-
-            // Si el emisor es Responsable Inscripto (RI)
-            if (configFiscal.iva_condition === 'RI') {
-                if (condIvaReceptor === 1) {
-                    cbteTipo = 1; // Factura A
-                } else {
-                    cbteTipo = 6; // Factura B
-                }
-            } else {
-                cbteTipo = 11; // Factura C
-            }
+            const cbteTipo = comp.cbteTipo;
+            const docTipo = comp.docTipo;
+            const docNro = comp.docNro;
+            const condIvaReceptor = comp.condIva;
 
             // Construir los montos del payload de IVA
             let impTotal = Math.round(venta.total * 100) / 100;
@@ -191,7 +201,10 @@ class ARCAFacturadorAPI extends FacturadorElectronico {
                 nroComprobante: `${String(data.pos_number).padStart(4, '0')}-${String(data.nro).padStart(8, '0')}`,
                 cae: data.cae,
                 caeFchVto: data.cae_vto ? `${data.cae_vto.slice(0, 4)}-${data.cae_vto.slice(4, 6)}-${data.cae_vto.slice(6, 8)}` : "", // Formatear AAAAMMDD a AAAA-MM-DD
-                entorno: configFiscal.environment || 'homologacion'
+                entorno: configFiscal.environment || 'homologacion',
+                letra: comp.letra,
+                cbteTipo: cbteTipo,
+                receptor: { condIva: comp.condIva, docTipo: comp.docTipo, docNro: comp.docNro, nombre: comp.nombre }
             };
         } catch (e) {
             console.error("Excepción en ARCAFacturadorAPI.emitirComprobante:", e);

@@ -234,6 +234,9 @@ window.retryInvoicing = async function (saleId) {
             sale.nro_comprobante = result.nroComprobante;
             sale.cae = result.cae;
             sale.cae_vto = result.caeFchVto;
+            sale.letra_comprobante = result.letra || null;
+            sale.cbte_tipo = result.cbteTipo || null;
+            sale.receptor_fiscal = result.receptor || null;
             delete sale.error_fiscal;
             
             await saveDatabase();

@@ -1220,6 +1220,9 @@ async function processCheckout() {
                 saleRecord.nro_comprobante = result.nroComprobante;
                 saleRecord.cae = result.cae;
                 saleRecord.cae_vto = result.caeFchVto;
+                saleRecord.letra_comprobante = result.letra || null;
+                saleRecord.cbte_tipo = result.cbteTipo || null;
+                saleRecord.receptor_fiscal = result.receptor || null;
             } else {
                 throw new Error(result.error || "Error desconocido al autorizar CAE.");
             }
