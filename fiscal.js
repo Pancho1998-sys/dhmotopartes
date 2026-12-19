@@ -92,7 +92,12 @@ class MockFacturador extends FacturadorElectronico {
                     entorno: configFiscal.environment || 'homologacion',
                     letra: comp.letra,
                     cbteTipo: comp.cbteTipo,
-                    receptor: { condIva: comp.condIva, docTipo: comp.docTipo, docNro: comp.docNro, nombre: comp.nombre }
+                    receptor: { condIva: comp.condIva, docTipo: comp.docTipo, docNro: comp.docNro, nombre: comp.nombre },
+                    importes: window.ReglasFiscales.calcularImportes({
+                        letra: comp.letra,
+                        total: venta.total,
+                        lineas: window.ReglasFiscales.lineasDeVenta(venta, typeof state !== 'undefined' ? state.products : [])
+                    })
                 });
             }, 1000);
         });
@@ -137,28 +142,12 @@ class ARCAFacturadorAPI extends FacturadorElectronico {
             const docNro = comp.docNro;
             const condIvaReceptor = comp.condIva;
 
-            // Construir los montos del payload de IVA
-            let impTotal = Math.round(venta.total * 100) / 100;
-            let impNeto = impTotal;
-            let impIva = 0;
-            let ivaList = [];
-
-            // Factura A y B discriminan IVA (solo si el emisor es RI)
-            if (configFiscal.iva_condition === 'RI' && (cbteTipo === 1 || cbteTipo === 6)) {
-                // Defaultear a 21% (id 5)
-                impNeto = Math.round((impTotal / 1.21) * 100) / 100;
-                impIva = Math.round((impTotal - impNeto) * 100) / 100;
-                ivaList = [{
-                    id: 5, // 21%
-                    base_imp: impNeto,
-                    importe: impIva
-                }];
-            } else {
-                // Para Factura C (u otros sin IVA discriminado)
-                impNeto = impTotal;
-                impIva = 0;
-                ivaList = [];
-            }
+            // Importes: IVA discriminado por alícuota de cada producto (A/B) o total neto (C)
+            const imp = window.ReglasFiscales.calcularImportes({
+                letra: comp.letra,
+                total: venta.total,
+                lineas: window.ReglasFiscales.lineasDeVenta(venta, typeof state !== 'undefined' ? state.products : [])
+            });
 
             const payload = {
                 cbte_tipo: cbteTipo,
@@ -166,13 +155,13 @@ class ARCAFacturadorAPI extends FacturadorElectronico {
                 doc_tipo: docTipo,
                 doc_nro: docNro,
                 cond_iva_receptor: condIvaReceptor,
-                imp_total: impTotal,
-                imp_neto: impNeto,
-                imp_iva: impIva,
+                imp_total: imp.imp_total,
+                imp_neto: imp.imp_neto,
+                imp_iva: imp.imp_iva,
                 imp_trib: 0,
-                imp_op_ex: 0,
+                imp_op_ex: imp.imp_op_ex,
                 imp_tot_conc: 0,
-                iva: ivaList
+                iva: imp.iva
             };
 
             console.log("Invocando arca-wsfe con payload:", payload);
@@ -204,7 +193,8 @@ class ARCAFacturadorAPI extends FacturadorElectronico {
                 entorno: configFiscal.environment || 'homologacion',
                 letra: comp.letra,
                 cbteTipo: cbteTipo,
-                receptor: { condIva: comp.condIva, docTipo: comp.docTipo, docNro: comp.docNro, nombre: comp.nombre }
+                receptor: { condIva: comp.condIva, docTipo: comp.docTipo, docNro: comp.docNro, nombre: comp.nombre },
+                importes: imp
             };
         } catch (e) {
             console.error("Excepción en ARCAFacturadorAPI.emitirComprobante:", e);

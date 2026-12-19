@@ -1234,6 +1234,7 @@ async function processCheckout() {
                 saleRecord.letra_comprobante = result.letra || null;
                 saleRecord.cbte_tipo = result.cbteTipo || null;
                 saleRecord.receptor_fiscal = result.receptor || null;
+                saleRecord.importes_fiscales = result.importes || null;
             } else {
                 throw new Error(result.error || "Error desconocido al autorizar CAE.");
             }

@@ -157,6 +157,12 @@ function validarCobroFiscalAntesDeCobrar() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    // Alícuotas de IVA en el formulario de producto
+    const ivaProd = document.getElementById('prod-iva-alicuota');
+    if (ivaProd && window.ReglasFiscales) {
+        ivaProd.innerHTML = window.ReglasFiscales.ALICUOTAS.map(a => `<option value="${a.id}">${a.nombre}</option>`).join('');
+        ivaProd.value = '5';
+    }
     const el = cobroFiscalEls();
     ['emit', 'letter', 'mode', 'docTipo', 'condIva'].forEach(k => {
         if (el[k]) el[k].addEventListener('change', actualizarCobroFiscal);

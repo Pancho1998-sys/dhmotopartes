@@ -228,6 +228,8 @@ async function saveProduct(e) {
     const priceWholesale = parseFloat(document.getElementById('prod-price-wholesale').value) || 0;
     
     const isFractional = document.getElementById('prod-is-fractional').checked;
+    const ivaSel = document.getElementById('prod-iva-alicuota');
+    const ivaAlicuota = ivaSel ? (ivaSel.value === 'EX' ? 'EX' : (parseInt(ivaSel.value, 10) || 5)) : 5;
     const stock = isFractional ? (parseFloat(document.getElementById('prod-stock').value) || 0) : (parseInt(document.getElementById('prod-stock').value) || 0);
     const stockMin = isFractional ? (parseFloat(document.getElementById('prod-stock-min').value) || 0) : (parseInt(document.getElementById('prod-stock-min').value) || 5);
 
@@ -285,6 +287,7 @@ async function saveProduct(e) {
             image,
             isCombo,
             isFractional,
+            ivaAlicuota,
             components: isCombo ? [...tempComboComponents] : [],
             variants,
             updatedAt: Date.now()
@@ -313,6 +316,7 @@ async function saveProduct(e) {
             product.priceDiscount = priceWholesale; // mantener por compatibilidad
             product.isCombo = isCombo;
             product.isFractional = isFractional;
+            product.ivaAlicuota = ivaAlicuota;
             product.components = isCombo ? [...tempComboComponents] : [];
             product.variants = variants;
             product.updatedAt = Date.now();
@@ -365,6 +369,8 @@ window.editProduct = function (id) {
     document.getElementById('prod-stock-min').value = p.stockMin;
     document.getElementById('prod-stock-wholesale-min').value = p.stockMinWholesale !== undefined ? p.stockMinWholesale : 5;
     document.getElementById('prod-is-fractional').checked = p.isFractional || false;
+    const ivaSelEdit = document.getElementById('prod-iva-alicuota');
+    if (ivaSelEdit) ivaSelEdit.value = String(p.ivaAlicuota !== undefined && p.ivaAlicuota !== null && p.ivaAlicuota !== '' ? p.ivaAlicuota : 5);
 
     const isCombo = p.isCombo || false;
     document.getElementById('prod-type-simple').checked = !isCombo;

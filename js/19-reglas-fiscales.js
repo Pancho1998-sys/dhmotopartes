@@ -209,6 +209,76 @@
         };
     }
 
+    const redondear = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+    function alicuotaDe(id) {
+        const key = id === 'EX' ? 'EX' : Number(id);
+        return ALICUOTAS.find(a => a.id === key) || ALICUOTAS[0];
+    }
+
+    /**
+     * Importes del comprobante.
+     *  - Factura C: todo el total es neto, sin IVA discriminado.
+     *  - Factura A/B: se agrupa por alícuota, el IVA está incluido en los precios.
+     *    Descuentos/recargos de la venta se reparten en proporción entre las alícuotas.
+     *    Los productos exentos van a ImpOpEx.
+     * @param {{ letra, total, lineas: {importe:number, alicuota:(number|'EX')}[] }} p
+     * @returns {{ imp_total, imp_neto, imp_iva, imp_op_ex, iva: {id, base_imp, importe}[] }}
+     */
+    function calcularImportes(p) {
+        const total = redondear(p.total);
+        if (p.letra === 'C') {
+            return { imp_total: total, imp_neto: total, imp_iva: 0, imp_op_ex: 0, iva: [] };
+        }
+        const lineas = (p.lineas && p.lineas.length) ? p.lineas : [{ importe: total, alicuota: 5 }];
+        const bruto = lineas.reduce((s, l) => s + (Number(l.importe) || 0), 0);
+        const factor = bruto > 0 ? total / bruto : 0;
+
+        const grupos = new Map();
+        lineas.forEach(l => {
+            const a = alicuotaDe(l.alicuota);
+            grupos.set(a.id, (grupos.get(a.id) || 0) + (Number(l.importe) || 0) * factor);
+        });
+
+        let impOpEx = 0;
+        const iva = [];
+        grupos.forEach((importe, id) => {
+            if (id === 'EX') {
+                impOpEx += importe;
+                return;
+            }
+            const pct = alicuotaDe(id).pct;
+            const base = redondear(importe / (1 + pct / 100));
+            iva.push({ id, base_imp: base, importe: redondear(importe - base) });
+        });
+        impOpEx = redondear(impOpEx);
+
+        // Que los centavos cierren exacto con el total (ARCA lo exige)
+        let impNeto = redondear(iva.reduce((s, a) => s + a.base_imp, 0));
+        let impIva = redondear(iva.reduce((s, a) => s + a.importe, 0));
+        const dif = redondear(total - impNeto - impIva - impOpEx);
+        if (dif !== 0) {
+            if (iva.length) {
+                const mayor = iva.reduce((m, a) => (a.base_imp > m.base_imp ? a : m), iva[0]);
+                mayor.base_imp = redondear(mayor.base_imp + dif);
+                impNeto = redondear(impNeto + dif);
+            } else {
+                impOpEx = redondear(impOpEx + dif);
+            }
+        }
+        iva.sort((a, b) => a.id - b.id);
+        return { imp_total: total, imp_neto: impNeto, imp_iva: impIva, imp_op_ex: impOpEx, iva };
+    }
+
+    // Líneas de una venta con la alícuota de cada producto (21% si no tiene)
+    function lineasDeVenta(venta, productos) {
+        return (venta.items || []).map(it => {
+            const prod = (productos || []).find(p => p.id === it.id);
+            const alicuota = prod && prod.ivaAlicuota !== undefined && prod.ivaAlicuota !== null && prod.ivaAlicuota !== '' ? prod.ivaAlicuota : 5;
+            return { importe: (Number(it.price) || 0) * (Number(it.quantity) || 0), alicuota };
+        });
+    }
+
     window.ReglasFiscales = {
         COND_IVA,
         DOC_TIPOS,
@@ -222,6 +292,9 @@
         letrasDelEmisor,
         letraAutomatica,
         determinarComprobante,
-        receptorDesdeCliente
+        receptorDesdeCliente,
+        alicuotaDe,
+        calcularImportes,
+        lineasDeVenta
     };
 })();
