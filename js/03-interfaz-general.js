@@ -622,6 +622,12 @@ function setupEventListeners() {
             const env = document.getElementById('set-fiscal-env').value;
             const cert = document.getElementById('set-fiscal-cert').value;
             const key = document.getElementById('set-fiscal-key').value;
+            const umbralEl = document.getElementById('set-fiscal-umbral-cf');
+            if (umbralEl) {
+                const umbral = parseFloat(umbralEl.value);
+                state.settings.fiscalUmbralConsumidorFinal = umbral > 0 ? umbral : null;
+                saveDatabase();
+            }
             
             try {
                 const saveBtn = settingsFiscalForm.querySelector('button[type="submit"]');
@@ -782,7 +788,10 @@ function setupEventListeners() {
                 if (e.key.toLowerCase() === 'f') {
                     e.preventDefault();
                     const emitCb = document.getElementById('checkout-emit-invoice');
-                    if (emitCb) emitCb.checked = !emitCb.checked;
+                    if (emitCb) {
+                        emitCb.checked = !emitCb.checked;
+                        emitCb.dispatchEvent(new Event('change'));
+                    }
                     return;
                 }
             }

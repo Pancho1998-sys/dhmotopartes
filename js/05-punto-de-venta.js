@@ -619,6 +619,7 @@ function openCheckoutModal() {
     checkoutTotalVal = taxableAmount + tax;
 
     document.getElementById('checkout-total-display').textContent = `${state.settings.currency}${checkoutTotalVal.toFixed(2)}`;
+    if (typeof prepararCobroFiscal === 'function') prepararCobroFiscal();
 
     // Render Quick Cash buttons (rounding bills in cash)
     const quickContainer = document.getElementById('quick-cash-container');
@@ -1038,6 +1039,12 @@ function recalculateMixedPayments() {
 
 // Process Checkout & deduct inventory stocks
 async function processCheckout() {
+    // Factura: validar tipo y receptor antes de registrar nada
+    const cobroFiscalDatos = typeof validarCobroFiscalAntesDeCobrar === 'function'
+        ? validarCobroFiscalAntesDeCobrar()
+        : { ok: true, receptor: null, letra: null };
+    if (!cobroFiscalDatos.ok) return;
+
     const selectedCustomerId = document.getElementById('cart-customer-select').value;
     let customerName = "Consumidor Final";
     let customer = null;
@@ -1201,6 +1208,10 @@ async function processCheckout() {
     const shouldEmitInvoice = emitInvoiceCheckbox ? emitInvoiceCheckbox.checked : false;
 
     saleRecord.estado_fiscal = "no_requerido";
+    if (shouldEmitInvoice) {
+        saleRecord.receptor = cobroFiscalDatos.receptor;
+        saleRecord.letraSolicitada = cobroFiscalDatos.letra;
+    }
 
     if (shouldEmitInvoice) {
         const confirmBtn = document.getElementById('checkout-confirm-btn');

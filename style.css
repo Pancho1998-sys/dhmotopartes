@@ -3539,3 +3539,19 @@ body.role-cajero #inventory-table th:nth-child(8),
 body.role-cajero #inventory-table td:nth-child(8) {
     display: none !important;
 }
+
+/* Cobro con factura: tipo de comprobante y receptor */
+.checkout-invoice-panel {
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+}
+.checkout-invoice-preview {
+    margin-top: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+.checkout-invoice-preview.is-ok { color: #059669; }
+.checkout-invoice-preview.is-error { color: #dc2626; }

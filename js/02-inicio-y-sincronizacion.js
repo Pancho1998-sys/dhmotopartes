@@ -619,6 +619,8 @@ async function syncFiscalSettingsInputs() {
         const envEl = document.getElementById('set-fiscal-env');
         const certEl = document.getElementById('set-fiscal-cert');
         const keyEl = document.getElementById('set-fiscal-key');
+        const umbralEl = document.getElementById('set-fiscal-umbral-cf');
+        if (umbralEl) umbralEl.value = (state.settings && state.settings.fiscalUmbralConsumidorFinal) || '';
 
         if (config) {
             if (cuitEl) cuitEl.value = config.cuit || "";

@@ -12,7 +12,7 @@
     <!-- Lucide Icons (Local bundle for offline support) -->
     <script src="lucide.min.js?v=d211773356"></script>
     <!-- SheetJS for Excel import/export (loaded dynamically when needed) -->
-    <link rel="stylesheet" href="style.css?v=1b615b1147">
+    <link rel="stylesheet" href="style.css?v=596bb741ef">
     <!-- Dynamic custom styles for SaaS branding -->
     <style id="custom-brand-styles"></style>
 </head>
@@ -1718,6 +1718,11 @@
                                         </select>
                                     </div>
                                     <div class="form-group">
+                                        <label for="set-fiscal-umbral-cf">Identificar al consumidor final desde ($)</label>
+                                        <input type="number" id="set-fiscal-umbral-cf" min="0" step="1" placeholder="10000000">
+                                        <span class="small text-muted">Monto que fija ARCA a partir del cual una factura a consumidor final debe llevar DNI, CUIT o CUIL. Confirmalo con el contador.</span>
+                                    </div>
+                                    <div class="form-group">
                                         <label for="set-fiscal-env">Entorno de Operación</label>
                                         <select id="set-fiscal-env">
                                             <option value="homologacion">Homologación (Pruebas)</option>
@@ -2181,6 +2186,41 @@
                             <input type="checkbox" id="checkout-emit-invoice" style="width: 18px; height: 18px; cursor: pointer;">
                             <span>Emitir Factura Electrónica (ARCA / AFIP) <span class="text-muted small">[Alt+F]</span></span>
                         </label>
+                        <div id="checkout-invoice-panel" class="checkout-invoice-panel" style="display: none;">
+                            <div class="form-row">
+                                <div class="form-group col-6">
+                                    <label for="checkout-invoice-letter">Comprobante</label>
+                                    <select id="checkout-invoice-letter"><option value="auto">Automático (según el cliente)</option></select>
+                                </div>
+                                <div class="form-group col-6">
+                                    <label for="checkout-receptor-mode">Receptor</label>
+                                    <select id="checkout-receptor-mode"></select>
+                                </div>
+                            </div>
+                            <div id="checkout-receptor-other" style="display: none;">
+                                <div class="form-row">
+                                    <div class="form-group col-6">
+                                        <label for="checkout-receptor-doc-tipo">Tipo de documento</label>
+                                        <select id="checkout-receptor-doc-tipo"></select>
+                                    </div>
+                                    <div class="form-group col-6">
+                                        <label for="checkout-receptor-doc-nro">Número</label>
+                                        <input type="text" id="checkout-receptor-doc-nro" inputmode="numeric" placeholder="Ej. 20301234563">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group col-6">
+                                        <label for="checkout-receptor-cond-iva">Condición frente al IVA</label>
+                                        <select id="checkout-receptor-cond-iva"></select>
+                                    </div>
+                                    <div class="form-group col-6">
+                                        <label for="checkout-receptor-nombre">Nombre / Razón social</label>
+                                        <input type="text" id="checkout-receptor-nombre" placeholder="Opcional">
+                                    </div>
+                                </div>
+                            </div>
+                            <div id="checkout-invoice-preview" class="checkout-invoice-preview" role="status" aria-live="polite"></div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -3529,10 +3569,10 @@
     <script src="fiscal.js?v=0a35aea548"></script>
     <!-- Lógica del sistema, dividida por módulos (se cargan en este orden) -->
     <script src="js/01-nucleo.js?v=d98659eee7"></script>
-    <script src="js/02-inicio-y-sincronizacion.js?v=576a6c06f5"></script>
-    <script src="js/03-interfaz-general.js?v=bee4609eff"></script>
+    <script src="js/02-inicio-y-sincronizacion.js?v=5a59ddf381"></script>
+    <script src="js/03-interfaz-general.js?v=277a276f83"></script>
     <script src="js/04-dashboard.js?v=0af61145f3"></script>
-    <script src="js/05-punto-de-venta.js?v=e10ef30e43"></script>
+    <script src="js/05-punto-de-venta.js?v=2c50aa2500"></script>
     <script src="js/06-inventario.js?v=84a88442c7"></script>
     <script src="js/07-clientes-y-proveedores.js?v=7a4755248a"></script>
     <script src="js/08-historial-de-ventas.js?v=4d5ae32c00"></script>
@@ -3545,6 +3585,7 @@
     <script src="js/15-carrito-catalogo.js?v=7a35632c69"></script>
     <script src="js/16-talles-y-combos.js?v=b31bc4e64f"></script>
     <script src="js/17-reportes.js?v=db32710845"></script>
+    <script src="js/20-cobro-fiscal.js?v=58ded95fc3"></script>
     <script src="js/19-reglas-fiscales.js?v=2277cdd4c1"></script>
     <script src="js/18-respaldos-y-actualizacion.js?v=ba73ecd56e"></script>
 </body>
