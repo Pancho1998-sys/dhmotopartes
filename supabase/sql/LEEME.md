@@ -14,5 +14,6 @@ Todos (salvo el 00) se pueden volver a ejecutar sin romper nada.
 | `06_fix_pin_y_proteccion.sql` | PIN de inventario seguro + protección compatible con la limpieza SaaS. | Aplicado 02/12 |
 | `07_seguridad_y_funciones.sql` | Reglas para cajeros, clave de Gemini en el servidor, respaldos en la nube y talles por tienda. | Aplicado 02/12 |
 | `08_autorizacion_del_administrador.sql` | Código de autorización cifrado (lo cambia el Administrador SaaS por empresa); el cajero crea/edita/elimina productos solo con ese código; registro de autorizaciones; bloqueo tras 5 intentos. Requiere `07_`. | Pendiente |
+| `09_mercado_pago.sql` | Cobro con QR de Mercado Pago: cuenta de cada tienda (clave solo en el servidor) y registro de cada QR cobrado. Requiere `07_` y las funciones `mercadopago` y `mercadopago-webhook`. | Pendiente |
 
 > Al agregar un script nuevo: numerarlo con el siguiente número y anotarlo en esta tabla.
