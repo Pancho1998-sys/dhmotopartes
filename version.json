@@ -1,8 +1,8 @@
 {
-  "version": "2026.12.4",
-  "url": "https://github.com/Pancho1998-sys/dhmotopartes/releases/download/v2026.12.4/DHMotopartes-Server.exe",
-  "sha256": "9faf73c7f8455a95ce2cc8457c04ff31d758aa8ae90e1947be8b6315cd3e3d5c",
-  "notes": "Autorizacion del administrador para que el cajero cree, edite o elimine productos; codigo por empresa desde el Panel SaaS",
+  "version": "2026.12.5",
+  "url": "https://github.com/Pancho1998-sys/dhmotopartes/releases/download/v2026.12.5/DHMotopartes-Server.exe",
+  "sha256": "71640708c8a985e57ed381ddb53e0405bb210031eba017ec17d0c3ca8296087f",
+  "notes": "Facturacion A, B y C: receptor al cobrar, IVA por producto, QR de ARCA y nota de credito al anular",
   "signed": false,
-  "publishedAt": "2026-12-02T06:50:01.667Z"
+  "publishedAt": "2026-12-19T02:44:30.467Z"
 }
