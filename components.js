@@ -445,7 +445,31 @@ function renderFiscalReceiptBlock(sale, currency) {
             ${qrHtml}
             <div style="font-size: 9px; margin-top: 4px; color: var(--text-muted);">Comprobante Autorizado por ARCA (ex-AFIP)</div>
         </div>
+        ${renderCreditNoteReceiptBlock(sale, esc)}
     `;
+}
+
+// Venta anulada con factura: datos de la nota de crédito que la anuló (o aviso si está pendiente)
+function renderCreditNoteReceiptBlock(sale, esc) {
+    if (sale.status !== 'voided') return '';
+    const nc = sale.nota_credito;
+    const box = 'font-family: monospace; font-size: 11px; text-align: center; line-height: 1.4; padding: 8px; border-radius: 4px; margin-top: 6px; border: 1px dashed currentColor;';
+    if (nc && nc.estado === 'emitida') {
+        const codigo = nc.cbte_tipo ? ` · Cód. ${esc(String(nc.cbte_tipo).padStart(3, '0'))}` : '';
+        return `
+        <div class="ticket-info ticket-nota-credito" style="${box}">
+            <div style="font-weight: bold; font-size: 12px;">NOTA DE CRÉDITO ${esc(nc.letra || '')}${codigo}</div>
+            <div>Anula la factura ${esc(sale.nro_comprobante)}</div>
+            <div><strong>Comprobante:</strong> ${esc(nc.nro)}</div>
+            <div><strong>CAE:</strong> ${esc(nc.cae)}</div>
+            <div><strong>Vto. CAE:</strong> ${esc(nc.cae_vto)}</div>
+        </div>`;
+    }
+    return `
+        <div class="ticket-info ticket-nota-credito" style="${box} color: var(--warning);">
+            <div style="font-weight: bold; font-size: 12px;">VENTA ANULADA</div>
+            <div>Nota de crédito pendiente de emitir.</div>
+        </div>`;
 }
 
 function getSalePayments(sale) {

@@ -22,7 +22,20 @@ interface UploadPayload {
   private_key_pem: string;    // clave privada (se cifra en Vault)
 }
 
-Deno.serve(async (req) => {
+// CORS: el sistema llama desde el navegador (localhost del ejecutable o la web)
+const CORS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function withCors(res: Response): Response {
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
+  return new Response(res.body, { status: res.status, headers });
+}
+
+async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   try {
     // 1) Autenticar y exigir rol admin/superadmin.
@@ -79,4 +92,9 @@ Deno.serve(async (req) => {
   } catch (e) {
     return new Response(JSON.stringify({ error: String(e) }), { status: 500 });
   }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  return withCors(await handle(req));
 });

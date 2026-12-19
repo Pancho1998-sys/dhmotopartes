@@ -154,9 +154,31 @@ function renderHistoryTable() {
 
         let fiscalBadgeHtml = '';
         if (s.estado_fiscal === 'emitido') {
+            const letra = s.letra_comprobante ? ` ${s.letra_comprobante}` : '';
             fiscalBadgeHtml = `
                 <div style="font-size: 11px; margin-top: 5px; color: var(--success); font-weight: 600;">
-                    📄 Factura: ${s.nro_comprobante}
+                    📄 Factura${letra}: ${s.nro_comprobante}
+                </div>
+            `;
+            const nc = s.nota_credito;
+            if (nc && nc.estado === 'emitida') {
+                fiscalBadgeHtml += `
+                <div style="font-size: 11px; margin-top: 3px; color: var(--danger); font-weight: 600;">
+                    ↩️ Nota de Crédito${nc.letra ? ' ' + nc.letra : ''}: ${nc.nro}
+                </div>`;
+            } else if (s.status === 'voided' && nc && nc.estado === 'pendiente') {
+                fiscalBadgeHtml += `
+                <div style="font-size: 11px; margin-top: 3px; color: var(--warning); display: flex; align-items: center; justify-content: center; gap: 4px; font-weight: 600;">
+                    <span>⚠️ Nota de crédito pendiente</span>
+                    <button class="btn btn-secondary btn-icon-only" style="padding: 1px 3px; font-size: 9px; height: auto; width: auto; min-width: 0;" onclick="event.stopPropagation(); retryCreditNote('${s.id}')" title="Reintentar Nota de Crédito">
+                        <i data-lucide="refresh-cw" style="width: 10px; height: 10px;"></i>
+                    </button>
+                </div>`;
+            }
+        } else if (s.estado_fiscal === 'cancelado') {
+            fiscalBadgeHtml = `
+                <div style="font-size: 11px; margin-top: 5px; color: var(--text-muted); font-weight: 600;">
+                    Factura no emitida (venta anulada)
                 </div>
             `;
         } else if (s.estado_fiscal === 'pendiente') {
@@ -214,6 +236,10 @@ window.retryInvoicing = async function (saleId) {
     const sale = state.sales.find(s => s.id === saleId);
     if (!sale) return;
     
+    if (sale.status === 'voided') {
+        alert("La venta está anulada: no se puede facturar.");
+        return;
+    }
     if (sale.estado_fiscal !== 'pendiente') {
         alert("Esta venta no tiene una facturación pendiente.");
         return;
@@ -259,6 +285,54 @@ window.retryInvoicing = async function (saleId) {
     }
 };
 
+/**
+ * Emite la nota de crédito que anula la factura de una venta anulada.
+ * Guarda el resultado en sale.nota_credito ({ estado: 'emitida' | 'pendiente', ... }).
+ */
+async function emitirNotaCreditoDeVenta(sale) {
+    try {
+        const fiscalConfig = await loadFiscalConfig();
+        if (!fiscalConfig || !fiscalConfig.cuit) {
+            throw new Error("No hay configuración fiscal cargada para esta tienda.");
+        }
+        if (!window.facturador || typeof facturador.emitirNotaCredito !== 'function') {
+            throw new Error("El facturador no está disponible.");
+        }
+        const result = await facturador.emitirNotaCredito(sale, fiscalConfig);
+        if (!result.success) throw new Error(result.error || "Error desconocido.");
+        sale.nota_credito = {
+            estado: 'emitida',
+            nro: result.nroComprobante,
+            cae: result.cae,
+            cae_vto: result.caeFchVto,
+            cbte_tipo: result.cbteTipo,
+            letra: result.letra,
+            fecha: new Date().toISOString()
+        };
+    } catch (err) {
+        sale.nota_credito = { estado: 'pendiente', error: err.message, fecha: new Date().toISOString() };
+    }
+    await saveDatabase();
+    renderHistory();
+    return sale.nota_credito;
+}
+
+window.retryCreditNote = async function (saleId) {
+    const sale = state.sales.find(s => s.id === saleId);
+    if (!sale) return;
+    if (sale.status !== 'voided' || sale.estado_fiscal !== 'emitido' || (sale.nota_credito && sale.nota_credito.estado === 'emitida')) {
+        alert("Esta venta no tiene una nota de crédito pendiente.");
+        return;
+    }
+    if (!confirm(`¿Deseas reintentar la nota de crédito de la venta ${saleId}?`)) return;
+    const nc = await emitirNotaCreditoDeVenta(sale);
+    if (nc.estado === 'emitida') {
+        alert(`Nota de crédito emitida: ${nc.nro}\nCAE: ${nc.cae}`);
+    } else {
+        alert("No se pudo emitir la nota de crédito: " + nc.error);
+    }
+};
+
 window.viewSaleDetail = function (saleId) {
     const sale = state.sales.find(s => s.id === saleId);
     if (!sale) return;
@@ -279,14 +353,18 @@ window.viewSaleDetail = function (saleId) {
     openModal('modal-receipt');
 };
 
-// Void a sale (returns products back to stock)
-function voidSale() {
+// Void a sale (returns products back to stock; if it was invoiced, issues the credit note)
+async function voidSale() {
     if (!activeReceiptId) return;
 
     const sale = state.sales.find(s => s.id === activeReceiptId);
     if (!sale || sale.status === 'voided') return;
 
-    if (confirm(`¿Estás seguro de que deseas ANULAR la venta ${activeReceiptId}? Se devolverán los artículos al stock del inventario.`)) {
+    const facturada = sale.estado_fiscal === 'emitido';
+    const aviso = facturada
+        ? `\n\nLa venta tiene la factura ${sale.nro_comprobante}: se emitirá una NOTA DE CRÉDITO en ARCA para anularla.`
+        : '';
+    if (confirm(`¿Estás seguro de que deseas ANULAR la venta ${activeReceiptId}? Se devolverán los artículos al stock del inventario.${aviso}`)) {
         // Return products to inventory
         sale.items.forEach(item => {
             const prod = state.products.find(p => p.id === item.id);
@@ -337,13 +415,25 @@ function voidSale() {
         }
 
         sale.status = 'voided';
+        // Factura que nunca salió: ya no hay que reintentarla
+        if (sale.estado_fiscal === 'pendiente') sale.estado_fiscal = 'cancelado';
 
+        const saleId = activeReceiptId;
         saveDatabase();
         closeModal('modal-receipt');
         renderHistory();
         if (typeof renderCustomers === 'function') renderCustomers();
         playScanSound('fail');
-        alert(`Venta ${activeReceiptId} anulada con éxito. Stock devuelto.`);
+        if (!facturada) {
+            alert(`Venta ${saleId} anulada con éxito. Stock devuelto.`);
+            return;
+        }
+        const nc = await emitirNotaCreditoDeVenta(sale);
+        if (nc.estado === 'emitida') {
+            alert(`Venta ${saleId} anulada con éxito. Stock devuelto.\n\nNota de crédito ${nc.letra || ''} emitida: ${nc.nro}\nCAE: ${nc.cae}`);
+        } else {
+            alert(`Venta ${saleId} anulada con éxito. Stock devuelto.\n\n⚠️ No se pudo emitir la nota de crédito: ${nc.error}\nQueda pendiente: reintentala desde el Historial de Ventas.`);
+        }
     }
 }
 

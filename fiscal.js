@@ -117,80 +117,16 @@ class ARCAFacturadorAPI extends FacturadorElectronico {
     async obtenerEstado() {
         try {
             // Un chequeo básico para ver si la función responde (se puede enviar una llamada vacía o similar)
-            const { data, error } = await supabaseClient.functions.invoke('arca-wsfe', {
-                body: {} // Envío vacío sólo para ver respuesta
-            });
-            // Si el error es sólo de validación de datos (422) o de autenticación, la función está online.
-            if (error && error.status === 404) {
-                return { online: false, error: "Función no encontrada en Supabase." };
-            }
-            return { online: true, message: "Servicio Edge Function de facturación disponible." };
-        } catch (e) {
-            console.error("Error al obtener estado fiscal:", e);
-            return { online: false, error: e.message };
-        }
-    }
-
-    async emitirComprobante(venta, configFiscal) {
-        try {
-            // Tipo de comprobante y receptor según las reglas de ARCA (js/19-reglas-fiscales.js)
-            const comp = resolverComprobanteDeVenta(venta, configFiscal);
-            if (!comp.ok) {
-                return { success: false, error: comp.errores.join(' ') };
-            }
-            const cbteTipo = comp.cbteTipo;
-            const docTipo = comp.docTipo;
-            const docNro = comp.docNro;
-            const condIvaReceptor = comp.condIva;
-
-            // Importes: IVA discriminado por alícuota de cada producto (A/B) o total neto (C)
-            const imp = window.ReglasFiscales.calcularImportes({
-                letra: comp.letra,
-                total: venta.total,
-                lineas: window.ReglasFiscales.lineasDeVenta(venta, typeof state !== 'undefined' ? state.products : [])
-            });
-
-            const payload = {
-                cbte_tipo: cbteTipo,
-                concepto: 1, // 1 = Productos (repuestos/motos)
-                doc_tipo: docTipo,
-                doc_nro: docNro,
-                cond_iva_receptor: condIvaReceptor,
-                imp_total: imp.imp_total,
-                imp_neto: imp.imp_neto,
-                imp_iva: imp.imp_iva,
-                imp_trib: 0,
-                imp_op_ex: imp.imp_op_ex,
-                imp_tot_conc: 0,
-                iva: imp.iva
-            };
-
-            console.log("Invocando arca-wsfe con payload:", payload);
-
-            const { data, error } = await supabaseClient.functions.invoke('arca-wsfe', {
-                body: payload
-            });
-
-            if (error) {
-                console.error("Error devuelto por la Edge Function arca-wsfe:", error);
-                return { success: false, error: error.message || "Error al invocar facturador de Supabase" };
-            }
-
-            if (!data || data.ok === false) {
-                const errMsg = data ? (data.errores || data.observaciones || data.error || "Rechazado por ARCA") : "Respuesta vacía del servidor";
-                console.warn("ARCA rechazó el comprobante:", data);
-                return { 
-                    success: false, 
-                    error: typeof errMsg === 'object' ? JSON.stringify(errMsg) : String(errMsg) 
-                };
-            }
+            const resp = await invocarArcaWsfe(payload);
+            if (!resp.ok) return { success: false, error: resp.error };
+            const data = resp.data;
 
             // Exito: retornar estructura esperada por app.js
             return {
                 success: true,
                 nroComprobante: `${String(data.pos_number).padStart(4, '0')}-${String(data.nro).padStart(8, '0')}`,
                 cae: data.cae,
-                caeFchVto: data.cae_vto ? `${data.cae_vto.slice(0, 4)}-${data.cae_vto.slice(4, 6)}-${data.cae_vto.slice(6, 8)}` : "", // Formatear AAAAMMDD a AAAA-MM-DD
+                caeFchVto: formatearFechaArca(data.cae_vto),
                 entorno: configFiscal.environment || 'homologacion',
                 letra: comp.letra,
                 cbteTipo: cbteTipo,
@@ -204,6 +140,121 @@ class ARCAFacturadorAPI extends FacturadorElectronico {
         }
     }
 }
+
+/**
+ * Llama a la función arca-wsfe y normaliza la respuesta.
+ * Si ARCA rechaza (HTTP 422), lee el motivo del cuerpo de la respuesta.
+ */
+async function invocarArcaWsfe(payload) {
+    console.log("Invocando arca-wsfe con payload:", payload);
+    let { data, error } = await supabaseClient.functions.invoke('arca-wsfe', { body: payload });
+    if (error && error.context && typeof error.context.json === 'function') {
+        try { data = await error.context.json(); } catch (e) { /* sin cuerpo JSON */ }
+    }
+    if (!data || data.ok === false || (error && !data)) {
+        const errMsg = data ? (data.error || data.errores || data.observaciones || "Rechazado por ARCA")
+            : ((error && error.message) || "Respuesta vacía del servidor");
+        console.warn("ARCA rechazó el comprobante:", data || error);
+        return { ok: false, error: typeof errMsg === 'object' ? JSON.stringify(errMsg) : String(errMsg) };
+    }
+    return { ok: true, data };
+}
+
+function formatearFechaArca(aaaammdd) {
+    return aaaammdd ? `${aaaammdd.slice(0, 4)}-${aaaammdd.slice(4, 6)}-${aaaammdd.slice(6, 8)}` : "";
+}
+
+/**
+ * Nota de crédito que anula la factura de una venta: misma letra, mismo receptor
+ * e importes, asociada a la factura original.
+ */
+function resolverNotaCreditoDeVenta(venta, configFiscal) {
+    const RF = window.ReglasFiscales;
+    if (!venta || venta.estado_fiscal !== 'emitido' || !venta.cae || !venta.nro_comprobante) {
+        return { ok: false, errores: ['La venta no tiene una factura emitida.'] };
+    }
+    let letra = venta.letra_comprobante || ({ 1: 'A', 6: 'B', 11: 'C' })[Number(venta.cbte_tipo)];
+    let receptor = venta.receptor_fiscal;
+    let cbteFactura = venta.cbte_tipo;
+    if (!letra || !receptor || !cbteFactura) {
+        // Venta facturada antes de guardar estos datos: se reconstruyen con las reglas
+        const comp = resolverComprobanteDeVenta(venta, configFiscal);
+        letra = letra || comp.letra;
+        receptor = receptor || { condIva: comp.condIva, docTipo: comp.docTipo, docNro: comp.docNro, nombre: comp.nombre };
+        cbteFactura = cbteFactura || comp.cbteTipo;
+    }
+    const importes = venta.importes_fiscales || RF.calcularImportes({
+        letra,
+        total: venta.total,
+        lineas: RF.lineasDeVenta(venta, typeof state !== 'undefined' ? state.products : [])
+    });
+    const partes = String(venta.nro_comprobante).split('-');
+    const asociado = {
+        tipo: Number(cbteFactura),
+        pto_vta: Number(partes[0]),
+        nro: Number(partes[partes.length - 1]),
+        cuit: String((venta.emisor_fiscal && venta.emisor_fiscal.cuit) || (configFiscal && configFiscal.cuit) || '').replace(/D/g, ''),
+        cbte_fch: RF.fechaLocal(venta.date).replace(/-/g, '')
+    };
+    return { ok: true, letra, cbteTipo: RF.COMPROBANTES[letra].notaCredito, receptor, importes, asociado };
+}
+
+MockFacturador.prototype.emitirNotaCredito = function (venta, configFiscal) {
+    return new Promise((resolve) => {
+        setTimeout(() => {
+            const nc = resolverNotaCreditoDeVenta(venta, configFiscal);
+            if (!nc.ok) return resolve({ success: false, error: nc.errores.join(' ') });
+            const posStr = String((configFiscal && configFiscal.pos_number) || nc.asociado.pto_vta).padStart(4, '0');
+            const vto = new Date();
+            vto.setDate(vto.getDate() + 10);
+            resolve({
+                success: true,
+                nroComprobante: `${posStr}-${String(Math.floor(100000 + Math.random() * 900000)).padStart(8, '0')}`,
+                cae: String(Math.floor(10000000000000 + Math.random() * 90000000000000)),
+                caeFchVto: vto.toISOString().split('T')[0],
+                letra: nc.letra,
+                cbteTipo: nc.cbteTipo,
+                asociado: nc.asociado
+            });
+        }, 1000);
+    });
+};
+
+ARCAFacturadorAPI.prototype.emitirNotaCredito = async function (venta, configFiscal) {
+    try {
+        const nc = resolverNotaCreditoDeVenta(venta, configFiscal);
+        if (!nc.ok) return { success: false, error: nc.errores.join(' ') };
+        const resp = await invocarArcaWsfe({
+            cbte_tipo: nc.cbteTipo,
+            concepto: 1,
+            doc_tipo: Number(nc.receptor.docTipo) || 99,
+            doc_nro: Number(nc.receptor.docNro) || 0,
+            cond_iva_receptor: Number(nc.receptor.condIva) || 5,
+            imp_total: nc.importes.imp_total,
+            imp_neto: nc.importes.imp_neto,
+            imp_iva: nc.importes.imp_iva,
+            imp_trib: 0,
+            imp_op_ex: nc.importes.imp_op_ex || 0,
+            imp_tot_conc: 0,
+            iva: nc.importes.iva || [],
+            cbtes_asoc: [nc.asociado]
+        });
+        if (!resp.ok) return { success: false, error: resp.error };
+        const data = resp.data;
+        return {
+            success: true,
+            nroComprobante: `${String(data.pos_number).padStart(4, '0')}-${String(data.nro).padStart(8, '0')}`,
+            cae: data.cae,
+            caeFchVto: formatearFechaArca(data.cae_vto),
+            letra: nc.letra,
+            cbteTipo: nc.cbteTipo,
+            asociado: nc.asociado
+        };
+    } catch (e) {
+        console.error("Excepción en emitirNotaCredito:", e);
+        return { success: false, error: e.message };
+    }
+};
 
 // Variable global del facturador en el scope de window
 window.facturador = null;

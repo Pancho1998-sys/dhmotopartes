@@ -333,6 +333,7 @@
         alicuotaDe,
         calcularImportes,
         lineasDeVenta,
-        urlQrArca
+        urlQrArca,
+        fechaLocal
     };
 })();

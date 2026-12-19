@@ -230,12 +230,44 @@ interface InvoicePayload {
   imp_op_ex?: number;
   imp_tot_conc?: number;
   iva: { id: number; base_imp: number; importe: number }[];
+  // Comprobante asociado (obligatorio en notas de crédito/débito)
+  cbtes_asoc?: { tipo: number; pto_vta: number; nro: number; cuit?: string; cbte_fch?: string }[];
+}
+
+// Qué comprobantes puede emitir cada condición de la tienda
+const CBTES_POR_CONDICION: Record<string, number[]> = {
+  RI: [1, 2, 3, 6, 7, 8],   // Factura, N. Débito y N. Crédito A y B
+  MT: [11, 12, 13],         // Factura, N. Débito y N. Crédito C
+  EX: [11, 12, 13],
+};
+const NOTAS = [2, 3, 7, 8, 12, 13];
+
+function validarPayload(f: StoreFiscal, p: InvoicePayload): string | null {
+  const permitidos = CBTES_POR_CONDICION[f.iva_condition] ?? [];
+  if (!permitidos.includes(Number(p.cbte_tipo))) {
+    return `La tienda (${f.iva_condition}) no puede emitir el comprobante tipo ${p.cbte_tipo}.`;
+  }
+  if (NOTAS.includes(Number(p.cbte_tipo)) && !(p.cbtes_asoc && p.cbtes_asoc.length)) {
+    return "Una nota de crédito o débito debe indicar el comprobante asociado.";
+  }
+  const suma = Math.round(((p.imp_neto || 0) + (p.imp_iva || 0) + (p.imp_op_ex || 0) + (p.imp_trib || 0) + (p.imp_tot_conc || 0)) * 100) / 100;
+  if (Math.abs(suma - Math.round(p.imp_total * 100) / 100) > 0.001) {
+    return `Los importes no cierran: neto + IVA + exento = ${suma}, total = ${p.imp_total}.`;
+  }
+  return null;
 }
 
 async function solicitarCAE(ta: TA, f: StoreFiscal, p: InvoicePayload) {
   const last = await getLastVoucher(ta, f, p.cbte_tipo);
   const nro = last + 1;
   const fch = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+
+  const asocXml = (p.cbtes_asoc ?? []).map((c) =>
+    `<ar:CbteAsoc><ar:Tipo>${c.tipo}</ar:Tipo><ar:PtoVta>${c.pto_vta}</ar:PtoVta><ar:Nro>${c.nro}</ar:Nro>` +
+    (c.cuit ? `<ar:Cuit>${String(c.cuit).replace(/D/g, "")}</ar:Cuit>` : ``) +
+    (c.cbte_fch ? `<ar:CbteFch>${c.cbte_fch}</ar:CbteFch>` : ``) +
+    `</ar:CbteAsoc>`
+  ).join("");
 
   const ivaXml = p.iva.map((a) =>
     `<ar:AlicIva><ar:Id>${a.id}</ar:Id>` +
@@ -259,6 +291,7 @@ async function solicitarCAE(ta: TA, f: StoreFiscal, p: InvoicePayload) {
       `<ar:ImpIVA>${p.imp_iva}</ar:ImpIVA>` +
       `<ar:MonId>PES</ar:MonId><ar:MonCotiz>1</ar:MonCotiz>` +
       `<ar:CondicionIVAReceptorId>${p.cond_iva_receptor}</ar:CondicionIVAReceptorId>` +
+      (asocXml ? `<ar:CbtesAsoc>${asocXml}</ar:CbtesAsoc>` : ``) +
       (p.iva.length ? `<ar:Iva>${ivaXml}</ar:Iva>` : ``) +
     `</ar:FECAEDetRequest>`;
 
@@ -288,7 +321,20 @@ async function solicitarCAE(ta: TA, f: StoreFiscal, p: InvoicePayload) {
 // ---------------------------------------------------------------------------
 // Handler
 // ---------------------------------------------------------------------------
-Deno.serve(async (req) => {
+// CORS: el sistema llama desde el navegador (localhost del ejecutable o la web)
+const CORS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function withCors(res: Response): Response {
+  const headers = new Headers(res.headers);
+  for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
+  return new Response(res.body, { status: res.status, headers });
+}
+
+async function handle(req: Request): Promise<Response> {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   try {
     const jwt = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
@@ -308,6 +354,13 @@ Deno.serve(async (req) => {
 
     const payload = (await req.json()) as InvoicePayload;
     const fiscal = await getStoreFiscal(profile.store_id);
+    const invalido = validarPayload(fiscal, payload);
+    if (invalido) {
+      return new Response(JSON.stringify({ ok: false, error: invalido }), {
+        status: 422,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
     const ta = await ensureTA(profile.store_id, fiscal);
     const result = await solicitarCAE(ta, fiscal, payload);
 
@@ -318,4 +371,9 @@ Deno.serve(async (req) => {
   } catch (e) {
     return new Response(JSON.stringify({ error: String(e) }), { status: 500 });
   }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  return withCors(await handle(req));
 });
