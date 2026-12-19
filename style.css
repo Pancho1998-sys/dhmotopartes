@@ -3566,3 +3566,6 @@ body.role-cajero #inventory-table td:nth-child(8) {
 .mp-qr-status.is-ok { color: #059669; }
 .mp-qr-status.is-error { color: #dc2626; }
 .mp-qr-status.is-wait { color: #0284c7; }
+.mp-pendientes-banner { margin-bottom: 12px; padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid rgba(217, 119, 6, 0.45); background: rgba(217, 119, 6, 0.08); font-size: 13px; }
+.mp-pendientes-banner table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+.mp-pendientes-banner td { padding: 4px 6px; border-top: 1px solid var(--border-color); }

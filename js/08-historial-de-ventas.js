@@ -87,6 +87,7 @@ async function renderHistory() {
     }
 
     renderHistoryTable();
+    if (typeof mpRevisarCobrosSinVenta === 'function') mpRevisarCobrosSinVenta();
 }
 
 function renderHistoryTable() {
@@ -200,7 +201,8 @@ function renderHistoryTable() {
                 <td style="font-weight: 500;">${s.customerName}</td>
                 <td>${itemsCount} artículos</td>
                 <td class="text-right" style="font-weight: 700;">${state.settings.currency}${s.total.toFixed(2)}</td>
-                <td>${typeof getSalePaymentLabel === 'function' ? getSalePaymentLabel(s, true) : getPaymentMethodLabel(s.paymentMethod, true)}</td>
+                <td>${typeof getSalePaymentLabel === 'function' ? getSalePaymentLabel(s, true) : getPaymentMethodLabel(s.paymentMethod, true)}${s.mercadoPago ? `
+                    <div style="font-size: 11px; margin-top: 3px; color: #0284c7; font-weight: 600;" title="Cobrado con QR de Mercado Pago">QR · Op. ${String(s.mercadoPago.payment_id || s.mercadoPago.order_id).replace(/[^A-Za-z0-9_-]/g, '')}</div>` : ''}</td>
                 <td class="text-center">
                     <span class="badge badge-${statusBadge}">${statusText}</span>
                     ${fiscalBadgeHtml}

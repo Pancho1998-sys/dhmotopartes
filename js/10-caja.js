@@ -1010,7 +1010,8 @@ function compileAllCashMovements(shiftStartIso, cajaScope = currentCashScope) {
                         mConcept = `Venta Transferencia Bancaria (Folio: ${s.id}${mixSuffix})`;
                     } else if (p.method === 'mercadopago' || p.method === 'mp') {
                         mType = 'sale_mp';
-                        mConcept = `Venta Mercado Pago (Folio: ${s.id}${mixSuffix})`;
+                        const opMp = s.mercadoPago ? ` · QR Op. ${s.mercadoPago.payment_id || s.mercadoPago.order_id}` : '';
+                        mConcept = `Venta Mercado Pago (Folio: ${s.id}${mixSuffix}${opMp})`;
                     } else if (p.method === 'card') {
                         mType = 'sale_card';
                         mConcept = `Venta con Tarjeta (Folio: ${s.id}${mixSuffix})`;

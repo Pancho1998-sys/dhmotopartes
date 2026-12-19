@@ -12,7 +12,7 @@
     <!-- Lucide Icons (Local bundle for offline support) -->
     <script src="lucide.min.js?v=d211773356"></script>
     <!-- SheetJS for Excel import/export (loaded dynamically when needed) -->
-    <link rel="stylesheet" href="style.css?v=bbec9a0b90">
+    <link rel="stylesheet" href="style.css?v=e5c5985a19">
     <!-- Dynamic custom styles for SaaS branding -->
     <style id="custom-brand-styles"></style>
 </head>
@@ -769,6 +769,9 @@
                             </select>
                         </div>
                     </div>
+
+                    <!-- Cobros de Mercado Pago pagados que no quedaron en ninguna venta -->
+                    <div id="mp-pendientes-banner" class="mp-pendientes-banner" style="display: none;"></div>
 
                     <!-- Sales Table Card -->
                     <div class="data-table-card">
@@ -3694,7 +3697,7 @@
 
     <!-- Application Script Files -->
     <script src="qrcode.js?v=18ae399f81"></script>
-    <script src="components.js?v=3057d38027"></script>
+    <script src="components.js?v=a4eaa64cad"></script>
     <script src="fiscal.js?v=71cf603d1d"></script>
     <!-- Lógica del sistema, dividida por módulos (se cargan en este orden) -->
     <script src="js/01-nucleo.js?v=d98659eee7"></script>
@@ -3704,9 +3707,9 @@
     <script src="js/05-punto-de-venta.js?v=710dcbe8ad"></script>
     <script src="js/06-inventario.js?v=08559ee297"></script>
     <script src="js/07-clientes-y-proveedores.js?v=7a4755248a"></script>
-    <script src="js/08-historial-de-ventas.js?v=3a95d35bc3"></script>
+    <script src="js/08-historial-de-ventas.js?v=07886e4cbf"></script>
     <script src="js/09-configuracion-y-catalogo.js?v=4877bf88b4"></script>
-    <script src="js/10-caja.js?v=d53d6e93bf"></script>
+    <script src="js/10-caja.js?v=a64c3c0d48"></script>
     <script src="js/11-metricas.js?v=61f14d18e5"></script>
     <script src="js/12-importacion-excel.js?v=986f0c3c55"></script>
     <script src="js/13-recepcion-con-ia.js?v=82cde6d8f7"></script>
@@ -3715,7 +3718,7 @@
     <script src="js/16-talles-y-combos.js?v=b31bc4e64f"></script>
     <script src="js/17-reportes.js?v=db32710845"></script>
     <script src="js/20-cobro-fiscal.js?v=5bdbb09027"></script>
-    <script src="js/21-mercado-pago.js?v=f14ec422b8"></script>
+    <script src="js/21-mercado-pago.js?v=ce4022ffb9"></script>
     <script src="js/19-reglas-fiscales.js?v=230a2a30ad"></script>
     <script src="js/18-respaldos-y-actualizacion.js?v=ba73ecd56e"></script>
 </body>

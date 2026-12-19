@@ -13,6 +13,9 @@
 //   order_status  -> consulta en Mercado Pago si el cliente ya pagó
 //   cancel_order  -> cancela un QR sin pagar (si ya estaba pagado, lo informa)
 //   link_sale     -> anota a qué venta del sistema corresponde el cobro
+//   reconcile     -> actualiza cobros que quedaron esperando y devuelve los
+//                    cobros PAGADOS que no quedaron asignados a ninguna venta
+//   resolve_order -> el administrador marca un cobro sin venta como revisado
 //
 // El estado de un cobro SIEMPRE se consulta a Mercado Pago con la clave de la
 // tienda: el navegador nunca puede marcar un cobro como pagado.
@@ -422,6 +425,53 @@ async function actionLinkSale(caller: Caller, body: { order_id?: unknown; sale_i
   return json(200, { ok: true });
 }
 
+// Cobros pagados sin venta (se cerró el cobro, se cortó internet, etc.)
+async function actionReconcile(caller: Caller): Promise<Response> {
+  const acc = await getAccount(caller.storeId);
+  if (!acc) return json(200, { ok: true, orders: [] });
+  const ahora = Date.now();
+  // 1) Cobros que siguen "esperando" hace más de 90 segundos (hasta 3 días): consultar a Mercado Pago
+  const { data: esperando } = await supabase
+    .from("mp_orders")
+    .select("*")
+    .eq("store_id", caller.storeId)
+    .eq("status", "created")
+    .lt("created_at", new Date(ahora - 90_000).toISOString())
+    .gt("created_at", new Date(ahora - 3 * 86_400_000).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(10);
+  for (const row of esperando ?? []) {
+    const got = await mp(acc.access_token, "GET", `/v1/orders/${row.order_id}`);
+    if (got.ok) await guardarResumen(row.order_id, resumirOrden(got.data));
+  }
+  // 2) Pagados sin venta en los últimos 30 días
+  const { data: sinVenta } = await supabase
+    .from("mp_orders")
+    .select("order_id, amount, status, payment_id, payment_method, refunded_amount, created_at, updated_at")
+    .eq("store_id", caller.storeId)
+    .eq("status", "processed")
+    .is("sale_id", null)
+    .lt("created_at", new Date(ahora - 60_000).toISOString())
+    .gt("created_at", new Date(ahora - 30 * 86_400_000).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(50);
+  return json(200, { ok: true, orders: sinVenta ?? [] });
+}
+
+async function actionResolveOrder(caller: Caller, body: { order_id?: unknown; note?: unknown }): Promise<Response> {
+  if (!ADMIN_ROLES.includes(caller.role)) {
+    return json(403, { ok: false, error: "Solo el administrador puede marcar un cobro como revisado." });
+  }
+  const row = await getOrderRow(caller, body.order_id);
+  if (!row) return json(404, { ok: false, error: "Cobro no encontrado." });
+  if (row.sale_id) return json(409, { ok: false, error: "El cobro ya está asignado a una venta." });
+  const note = String(body.note ?? "").trim().slice(0, 40);
+  await supabase.from("mp_orders")
+    .update({ sale_id: note ? `REVISADO: ${note}` : "REVISADO", updated_at: new Date().toISOString() })
+    .eq("order_id", row.order_id);
+  return json(200, { ok: true });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json(405, { ok: false, error: "Método no permitido" });
@@ -438,6 +488,8 @@ Deno.serve(async (req) => {
       case "order_status": return await actionOrderStatus(caller, body);
       case "cancel_order": return await actionCancelOrder(caller, body);
       case "link_sale": return await actionLinkSale(caller, body);
+      case "reconcile": return await actionReconcile(caller);
+      case "resolve_order": return await actionResolveOrder(caller, body);
       default: return json(400, { ok: false, error: "Acción desconocida" });
     }
   } catch (e) {

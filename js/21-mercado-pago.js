@@ -357,3 +357,58 @@ window.cobroManualMp = function () {
     if (!confirm(`¿Confirmás que el cliente pagó ${currency}${qrMp.amount.toFixed(2)} por otro medio (alias o transferencia)?\n\nLa venta se registra como Mercado Pago sin verificación automática.`)) return;
     finalizarQrMp({ ok: false, motivo: 'manual' });
 };
+
+// ---------------------------------------------------------------------------
+// Conciliación: cobros PAGADOS que no quedaron en ninguna venta
+// (se cerró el cobro, se cortó internet o se cerró el sistema justo al pagar)
+// ---------------------------------------------------------------------------
+let mpUltimaRevision = 0;
+let mpCobrosSinVenta = [];
+
+async function mpRevisarCobrosSinVenta(force = false) {
+    const banner = document.getElementById('mp-pendientes-banner');
+    if (!banner || !mpDisponible()) return;
+    if (typeof currentUserRole !== 'undefined' && currentUserRole === 'saas_admin') { banner.style.display = 'none'; return; }
+    if (!force && Date.now() - mpUltimaRevision < 60000) return renderMpPendientes();
+    mpUltimaRevision = Date.now();
+    const st = await mpCargarEstado();
+    if (!st.conectado) { mpCobrosSinVenta = []; return renderMpPendientes(); }
+    const r = await invocarMercadoPago('reconcile');
+    if (r.ok) mpCobrosSinVenta = Array.isArray(r.orders) ? r.orders : [];
+    renderMpPendientes();
+}
+
+function renderMpPendientes() {
+    const banner = document.getElementById('mp-pendientes-banner');
+    if (!banner) return;
+    if (!mpCobrosSinVenta.length) { banner.style.display = 'none'; banner.innerHTML = ''; return; }
+    const currency = (state.settings && state.settings.currency) || '$';
+    const esAdmin = typeof currentUserRole === 'undefined' || ['admin', 'superadmin'].includes(currentUserRole);
+    const limpio = (v) => String(v || '').replace(/[^A-Za-z0-9_-]/g, '');
+    const filas = mpCobrosSinVenta.map(o => `
+        <tr>
+            <td>${new Date(o.created_at).toLocaleString('es-AR')}</td>
+            <td style="font-weight: 700;">${currency}${(Number(o.amount) || 0).toFixed(2)}</td>
+            <td>Op. ${limpio(o.payment_id || o.order_id)}</td>
+            <td style="text-align: right; white-space: nowrap;">
+                ${esAdmin ? `<button class="btn btn-secondary btn-outline" style="padding: 2px 8px; font-size: 12px;" data-order="${limpio(o.order_id)}" onclick="mpMarcarRevisado(this.dataset.order)">Ya lo resolví</button>` : ''}
+            </td>
+        </tr>`).join('');
+    banner.innerHTML = `
+        <strong>⚠️ ${mpCobrosSinVenta.length === 1 ? 'Hay 1 cobro' : `Hay ${mpCobrosSinVenta.length} cobros`} de Mercado Pago pagado${mpCobrosSinVenta.length === 1 ? '' : 's'} que no quedó en ninguna venta.</strong>
+        <div class="small text-muted" style="margin-top: 2px;">
+            El cliente pagó con QR pero el cobro se cerró antes de registrar la venta (corte de internet, ventana cerrada, etc.).
+            ${esAdmin ? 'Registrá la venta a mano o devolvé el dinero, y marcalo como resuelto.' : 'Avisale al administrador.'}
+        </div>
+        <table><tbody>${filas}</tbody></table>`;
+    banner.style.display = '';
+}
+
+window.mpMarcarRevisado = async function (orderId) {
+    const nota = prompt('Cobro marcado como resuelto. Nota opcional (por ejemplo, la venta donde se registró):', '');
+    if (nota === null) return;
+    const r = await invocarMercadoPago('resolve_order', { order_id: orderId, note: nota });
+    if (!r.ok) { alert('No se pudo marcar: ' + r.error); return; }
+    mpCobrosSinVenta = mpCobrosSinVenta.filter(o => o.order_id !== orderId);
+    renderMpPendientes();
+};
