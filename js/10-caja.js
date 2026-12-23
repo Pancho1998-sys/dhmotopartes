@@ -591,39 +591,31 @@ function populateCierreModal(cajaType) {
     const currency = metrics.currency;
     const cajaName = selectedCaja === 'wholesale' ? 'Mayorista' : 'Local (Mostrador)';
 
-    document.getElementById('cierre-initial-balance-display').textContent = `${currency}${metrics.initialBalance.toFixed(2)}`;
-    document.getElementById('cierre-cash-sales-display').textContent = `+${currency}${metrics.cashSales.toFixed(2)} (${metrics.cashSalesCount} ventas)`;
-    document.getElementById('cierre-inflows-display').textContent = `+${currency}${metrics.inflowsTotal.toFixed(2)} (${metrics.inflowsCount} mov.)`;
-    document.getElementById('cierre-outflows-display').textContent = `-${currency}${metrics.outflowsTotal.toFixed(2)} (${metrics.outflowsCount} mov.)`;
-    document.getElementById('cierre-voids-display').textContent = `${currency}${metrics.voidsTotal.toFixed(2)}`;
-    document.getElementById('cierre-expected-display').textContent = `${currency}${metrics.expectedCash.toFixed(2)}`;
+    const setElText = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = text;
+    };
 
-    const elCierreTransf = document.getElementById('cierre-transfer-sales-display');
-    if (elCierreTransf) elCierreTransf.textContent = `+${currency}${metrics.transferSales.toFixed(2)} (${metrics.transferSalesCount} ventas)`;
+    setElText('cierre-initial-balance-display', `${currency}${metrics.initialBalance.toFixed(2)}`);
+    setElText('cierre-cash-sales-display', `+${currency}${metrics.cashSales.toFixed(2)} (${metrics.cashSalesCount} ventas)`);
+    setElText('cierre-inflows-display', `+${currency}${metrics.inflowsTotal.toFixed(2)} (${metrics.inflowsCount} mov.)`);
+    setElText('cierre-outflows-display', `-${currency}${metrics.outflowsTotal.toFixed(2)} (${metrics.outflowsCount} mov.)`);
+    setElText('cierre-voids-display', `${currency}${metrics.voidsTotal.toFixed(2)}`);
+    setElText('cierre-expected-display', `${currency}${metrics.expectedCash.toFixed(2)}`);
 
-    const elCierreMp = document.getElementById('cierre-mp-sales-display');
-    if (elCierreMp) elCierreMp.textContent = `+${currency}${metrics.mpSales.toFixed(2)} (${metrics.mpSalesCount} ventas)`;
-
-    const elCierreCard = document.getElementById('cierre-card-sales-display');
-    if (elCierreCard) elCierreCard.textContent = `+${currency}${metrics.cardSales.toFixed(2)} (${metrics.cardSalesCount} ventas)`;
-
-    const elCierreCredit = document.getElementById('cierre-credit-sales-display');
-    if (elCierreCredit) elCierreCredit.textContent = `+${currency}${metrics.creditSales.toFixed(2)} (${metrics.creditSalesCount} ventas)`;
-
-    const elCierreDigital = document.getElementById('cierre-digital-total-display');
-    if (elCierreDigital) elCierreDigital.textContent = `${currency}${metrics.digitalTotal.toFixed(2)}`;
-
-    const elCierreGrand = document.getElementById('cierre-grand-total-display');
-    if (elCierreGrand) elCierreGrand.textContent = `${currency}${metrics.grandTotal.toFixed(2)}`;
-
-    const elOther = document.getElementById('cierre-other-sales-display');
-    if (elOther) elOther.textContent = `${currency}${metrics.otherSales.toFixed(2)}`;
-
-    document.getElementById('cierre-shift-period-text').textContent = `Turno ${cajaName} desde: ${metrics.shiftStartFormatted}`;
+    setElText('cierre-transfer-sales-display', `+${currency}${metrics.transferSales.toFixed(2)} (${metrics.transferSalesCount} ventas)`);
+    setElText('cierre-mp-sales-display', `+${currency}${metrics.mpSales.toFixed(2)} (${metrics.mpSalesCount} ventas)`);
+    setElText('cierre-card-sales-display', `+${currency}${metrics.cardSales.toFixed(2)} (${metrics.cardSalesCount} ventas)`);
+    setElText('cierre-credit-sales-display', `+${currency}${metrics.creditSales.toFixed(2)} (${metrics.creditSalesCount} ventas)`);
+    setElText('cierre-digital-total-display', `${currency}${metrics.digitalTotal.toFixed(2)}`);
+    setElText('cierre-grand-total-display', `${currency}${metrics.grandTotal.toFixed(2)}`);
+    setElText('cierre-other-sales-display', `${currency}${metrics.otherSales.toFixed(2)}`);
+    setElText('cierre-shift-period-text', `Turno ${cajaName} desde: ${metrics.shiftStartFormatted}`);
 
     const actualInput = document.getElementById('cierre-actual-cash');
     if (actualInput) {
-        actualInput.value = metrics.expectedCash.toFixed(2);
+        // Evitar valor negativo por defecto cuando expectedCash < 0 (chocaría con min="0")
+        actualInput.value = Math.max(0, metrics.expectedCash).toFixed(2);
     }
 
     updateCierreDifferenceBadge();
@@ -671,83 +663,121 @@ function updateCierreDifferenceBadge() {
     }
 }
 
+let isProcessingCierre = false;
+
 async function processCierreCaja(e) {
     e.preventDefault();
-    const typeSelect = document.getElementById('cierre-caja-type');
-    const cajaType = typeSelect ? (typeSelect.value || 'local') : 'local';
-    const cajaName = cajaType === 'wholesale' ? 'Mayorista' : 'Local (Mostrador)';
+    if (isProcessingCierre) return;
 
-    const metrics = getShiftMetrics(cajaType);
-    const actualCash = roundCashAmount(parseFloat(document.getElementById('cierre-actual-cash').value) || 0);
-    const difference = roundCashAmount(actualCash - metrics.expectedCash);
-    const targetEmail = document.getElementById('cierre-target-email').value.trim() || 'dhmotopartes@gmail.com';
-    const notes = document.getElementById('cierre-notes').value.trim();
-
-    const cashierEmail = 'dhmotopartes@gmail.com';
-    let cashierName = 'Cajero DH Motopartes';
-    if (currentUserProfile && (currentUserProfile.first_name || currentUserProfile.last_name)) {
-        cashierName = `${currentUserProfile.first_name || ''} ${currentUserProfile.last_name || ''}`.trim();
+    const actualInput = document.getElementById('cierre-actual-cash');
+    const rawActual = actualInput ? actualInput.value.trim() : '';
+    const parsedActual = parseFloat(rawActual);
+    if (rawActual === '' || isNaN(parsedActual) || parsedActual < 0) {
+        alert('Ingresa un monto válido de efectivo contado en caja (mayor o igual a 0).');
+        if (actualInput) actualInput.focus();
+        return;
     }
 
-    if (!state.cashClosures) state.cashClosures = [];
-    const closuresOfThisCaja = state.cashClosures.filter(c => (c.cajaType || 'local') === cajaType);
-    const closureNumber = closuresOfThisCaja.length + 1;
-    const globalClosureNumber = state.cashClosures.length + 1;
+    isProcessingCierre = true;
+    const submitBtn = document.getElementById('cierre-submit-btn');
+    const originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = 'Cerrando caja...';
+    }
 
-    const closureObj = {
-        id: `CLO-${Date.now()}`,
-        cajaType: cajaType,
-        cajaName: cajaName,
-        closureNumber: closureNumber,
-        globalClosureNumber: globalClosureNumber,
-        date: new Date().toISOString(),
-        openedAt: metrics.shiftStartIso || new Date().toISOString(),
-        closedBy: cashierEmail,
-        cashierName: cashierName,
-        initialBalance: metrics.initialBalance,
-        cashSales: metrics.cashSales,
-        cashSalesCount: metrics.cashSalesCount,
-        transferSales: metrics.transferSales,
-        transferSalesCount: metrics.transferSalesCount,
-        mpSales: metrics.mpSales,
-        mpSalesCount: metrics.mpSalesCount,
-        cardSales: metrics.cardSales,
-        cardSalesCount: metrics.cardSalesCount,
-        creditSales: metrics.creditSales,
-        creditSalesCount: metrics.creditSalesCount,
-        digitalTotal: metrics.digitalTotal,
-        otherSales: metrics.otherSales,
-        grandTotal: metrics.grandTotal,
-        inflows: metrics.inflowsTotal,
-        inflowsCount: metrics.inflowsCount,
-        outflows: metrics.outflowsTotal,
-        outflowsCount: metrics.outflowsCount,
-        voidsTotal: metrics.voidsTotal,
-        expectedCash: metrics.expectedCash,
-        actualCash: actualCash,
-        difference: difference,
-        notes: notes,
-        emailSentTo: targetEmail,
-        emailStatus: 'sent'
-    };
+    try {
+        const typeSelect = document.getElementById('cierre-caja-type');
+        const cajaType = typeSelect ? (typeSelect.value || 'local') : 'local';
+        const cajaName = cajaType === 'wholesale' ? 'Mayorista' : 'Local (Mostrador)';
 
-    state.cashClosures.push(closureObj);
-    saveDatabase();
+        const metrics = getShiftMetrics(cajaType);
+        const actualCash = roundCashAmount(parsedActual);
+        const difference = roundCashAmount(actualCash - metrics.expectedCash);
+        const emailEl = document.getElementById('cierre-target-email');
+        const targetEmail = (emailEl ? emailEl.value.trim() : '') || 'dhmotopartes@gmail.com';
+        const notesEl = document.getElementById('cierre-notes');
+        const notes = notesEl ? notesEl.value.trim() : '';
 
-    // Guardar respaldo automático al cerrar caja
-    runDailyAutoBackup('cierre', true).catch(err => console.warn('Backup post-cierre:', err));
+        const cashierEmail = 'dhmotopartes@gmail.com';
+        let cashierName = 'Cajero DH Motopartes';
+        if (typeof currentUserProfile !== 'undefined' && currentUserProfile && (currentUserProfile.first_name || currentUserProfile.last_name)) {
+            cashierName = `${currentUserProfile.first_name || ''} ${currentUserProfile.last_name || ''}`.trim();
+        }
 
-    closeModal('modal-cierre-caja');
-    playScanSound('success');
+        if (!state.cashClosures) state.cashClosures = [];
+        const closuresOfThisCaja = state.cashClosures.filter(c => (c.cajaType || 'local') === cajaType);
+        const closureNumber = closuresOfThisCaja.length + 1;
+        const globalClosureNumber = state.cashClosures.length + 1;
 
-    // Dispatch closure email
-    await sendCierreEmail(closureObj);
+        const closureObj = {
+            id: `CLO-${Date.now()}`,
+            cajaType: cajaType,
+            cajaName: cajaName,
+            closureNumber: closureNumber,
+            globalClosureNumber: globalClosureNumber,
+            date: new Date().toISOString(),
+            openedAt: metrics.shiftStartIso || new Date().toISOString(),
+            closedBy: cashierEmail,
+            cashierName: cashierName,
+            initialBalance: metrics.initialBalance,
+            cashSales: metrics.cashSales,
+            cashSalesCount: metrics.cashSalesCount,
+            transferSales: metrics.transferSales,
+            transferSalesCount: metrics.transferSalesCount,
+            mpSales: metrics.mpSales,
+            mpSalesCount: metrics.mpSalesCount,
+            cardSales: metrics.cardSales,
+            cardSalesCount: metrics.cardSalesCount,
+            creditSales: metrics.creditSales,
+            creditSalesCount: metrics.creditSalesCount,
+            digitalTotal: metrics.digitalTotal,
+            otherSales: metrics.otherSales,
+            grandTotal: metrics.grandTotal,
+            inflows: metrics.inflowsTotal,
+            inflowsCount: metrics.inflowsCount,
+            outflows: metrics.outflowsTotal,
+            outflowsCount: metrics.outflowsCount,
+            voidsTotal: metrics.voidsTotal,
+            expectedCash: metrics.expectedCash,
+            actualCash: actualCash,
+            difference: difference,
+            notes: notes,
+            emailSentTo: targetEmail,
+            emailStatus: 'pending'
+        };
 
-    // Refresh Caja view
-    cajaPage = 1;
-    renderCaja();
+        state.cashClosures.push(closureObj);
+        saveDatabase();
 
-    alert(`¡Cierre de Caja ${cajaName} #${closureNumber} realizado con éxito!\nEl reporte fue procesado y enviado a ${targetEmail}.`);
+        // Guardar respaldo automático al cerrar caja
+        if (typeof runDailyAutoBackup === 'function') {
+            runDailyAutoBackup('cierre', true).catch(err => console.warn('Backup post-cierre:', err));
+        }
+
+        // Cerrar modal y refrescar vista inmediatamente para no quedar bloqueado por la red
+        closeModal('modal-cierre-caja');
+        if (typeof playScanSound === 'function') playScanSound('success');
+        cajaPage = 1;
+        renderCaja();
+
+        // Enviar correo de cierre
+        const emailOk = await sendCierreEmail(closureObj);
+        closureObj.emailStatus = emailOk ? 'sent' : 'failed';
+        saveDatabase();
+        renderCierresHistorial();
+
+        const emailNote = emailOk
+            ? `El reporte fue enviado a ${targetEmail}.`
+            : `El cierre quedó guardado correctamente, pero no se pudo enviar el correo a ${targetEmail} (puedes reenviarlo desde Historial de Cierres).`;
+        alert(`¡Cierre de Caja ${cajaName} #${closureNumber} realizado con éxito!\n${emailNote}`);
+    } finally {
+        isProcessingCierre = false;
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnHtml;
+        }
+    }
 }
 
 async function sendCierreEmail(closureObj) {
@@ -757,8 +787,8 @@ async function sendCierreEmail(closureObj) {
     const cajaName = closureObj.cajaName || (closureObj.cajaType === 'wholesale' ? 'Mayorista' : 'Local (Mostrador)');
 
     try {
-        if (supabaseClient) {
-            const { data, error } = await supabaseClient.functions.invoke('send-cierre-email', {
+        if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+            const { error } = await supabaseClient.functions.invoke('send-cierre-email', {
                 body: {
                     closureId: closureObj.id,
                     cajaType: closureObj.cajaType || 'local',
@@ -796,10 +826,14 @@ async function sendCierreEmail(closureObj) {
             });
             if (error) {
                 console.warn("Respuesta de Edge Function send-cierre-email:", error);
+                return false;
             }
+            return true;
         }
+        return false;
     } catch (err) {
         console.warn("No se pudo invocar directamente la Edge Function de correo:", err);
+        return false;
     }
 }
 

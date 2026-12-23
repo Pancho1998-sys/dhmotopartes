@@ -1182,6 +1182,9 @@ async function saveDatabase(retryCount = 0) {
                     const dbCashIds = new Set((dbState.cashMovements || []).map(m => m.id));
                     const newLocalCash = (state.cashMovements || []).filter(m => !dbCashIds.has(m.id));
 
+                    const dbClosureIds = new Set((dbState.cashClosures || []).map(c => c.id));
+                    const newLocalClosures = (state.cashClosures || []).filter(c => !dbClosureIds.has(c.id));
+
                     const dbCustIds = new Set((dbState.customers || []).map(c => c.id));
                     const newLocalCust = (state.customers || []).filter(c => !dbCustIds.has(c.id));
 
@@ -1195,6 +1198,7 @@ async function saveDatabase(retryCount = 0) {
                     let mergedState = JSON.parse(JSON.stringify(dbState));
                     if (!mergedState.sales) mergedState.sales = [];
                     if (!mergedState.cashMovements) mergedState.cashMovements = [];
+                    if (!mergedState.cashClosures) mergedState.cashClosures = [];
                     if (!mergedState.customers) mergedState.customers = [];
                     if (!mergedState.suppliers) mergedState.suppliers = [];
                     if (!mergedState.products) mergedState.products = [];
@@ -1202,6 +1206,7 @@ async function saveDatabase(retryCount = 0) {
                     // Añadimos lo nuestro
                     mergedState.sales.push(...newLocalSales);
                     mergedState.cashMovements.push(...newLocalCash);
+                    mergedState.cashClosures.push(...newLocalClosures);
                     mergedState.customers.push(...newLocalCust);
                     mergedState.suppliers.push(...newLocalSupp);
                     mergedState.products.push(...newLocalProducts);
