@@ -669,6 +669,9 @@ async function processCierreCaja(e) {
     e.preventDefault();
     if (isProcessingCierre) return;
 
+    const cierreModal = document.getElementById('modal-cierre-caja');
+    if (cierreModal && !cierreModal.classList.contains('active')) return;
+
     const actualInput = document.getElementById('cierre-actual-cash');
     const rawActual = actualInput ? actualInput.value.trim() : '';
     const parsedActual = parseFloat(rawActual);
@@ -676,6 +679,26 @@ async function processCierreCaja(e) {
         alert('Ingresa un monto válido de efectivo contado en caja (mayor o igual a 0).');
         if (actualInput) actualInput.focus();
         return;
+    }
+
+    const typeSelect = document.getElementById('cierre-caja-type');
+    const cajaType = typeSelect ? (typeSelect.value || 'local') : 'local';
+    const cajaName = cajaType === 'wholesale' ? 'Mayorista' : 'Local (Mostrador)';
+
+    const lastClosure = getLastClosure(cajaType);
+    if (lastClosure && lastClosure.date) {
+        const msSinceLast = Date.now() - new Date(lastClosure.date).getTime();
+        if (msSinceLast >= 0 && msSinceLast < 60000) {
+            alert(`Ya se registró un cierre para Caja ${cajaName} (#${lastClosure.closureNumber || 1}) hace unos segundos.`);
+            closeModal('modal-cierre-caja');
+            return;
+        }
+    }
+
+    const metrics = getShiftMetrics(cajaType);
+    if (lastClosure && metrics.shiftSales.length === 0 && metrics.shiftMovements.length === 0) {
+        const confirmEmpty = confirm(`No hay ventas ni movimientos nuevos desde el último cierre (#${lastClosure.closureNumber || 1}) de Caja ${cajaName}.\n¿Seguro que deseas registrar otro cierre de caja?`);
+        if (!confirmEmpty) return;
     }
 
     isProcessingCierre = true;
@@ -687,11 +710,6 @@ async function processCierreCaja(e) {
     }
 
     try {
-        const typeSelect = document.getElementById('cierre-caja-type');
-        const cajaType = typeSelect ? (typeSelect.value || 'local') : 'local';
-        const cajaName = cajaType === 'wholesale' ? 'Mayorista' : 'Local (Mostrador)';
-
-        const metrics = getShiftMetrics(cajaType);
         const actualCash = roundCashAmount(parsedActual);
         const difference = roundCashAmount(actualCash - metrics.expectedCash);
         const emailEl = document.getElementById('cierre-target-email');
