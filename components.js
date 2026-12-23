@@ -307,6 +307,7 @@ function renderReceipt(sale, settings) {
                 <div>Subtotal: ${currency}${subtotal.toFixed(2)}</div>
                 ${discount > 0 ? `<div>Descuento: -${currency}${discount.toFixed(2)}</div>` : ''}
                 <div>IVA (${settings.storeTax}%): ${currency}${tax.toFixed(2)}</div>
+                ${(sale.cardSurcharge || 0) > 0 ? `<div>Recargo Tarjeta (10%): +${currency}${sale.cardSurcharge.toFixed(2)}</div>` : ''}
                 <div style="font-size: 14px; font-weight: bold; margin-top: 4px;">
                     TOTAL: ${currency}${total.toFixed(2)}
                 </div>

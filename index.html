@@ -2212,6 +2212,7 @@
                 <div class="checkout-summary-box">
                     <span class="lbl">TOTAL A COBRAR</span>
                     <h2 class="val" id="checkout-total-display">$0.00</h2>
+                    <div id="checkout-card-surcharge-note" style="display: none; font-size: 12px; color: #8b5cf6; font-weight: 700; margin-top: 4px;"></div>
                 </div>
                 
                 <div class="checkout-form">
@@ -3009,9 +3010,9 @@
                             <span>(-) Egresos / Retiros Manuales:</span>
                             <strong id="cierre-outflows-display">-$0.00</strong>
                         </div>
-                        <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; color: var(--danger);">
-                            <span>(-) Anulaciones en Efectivo:</span>
-                            <strong id="cierre-voids-display">-$0.00</strong>
+                        <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; color: var(--text-muted);">
+                            <span>Anulaciones en Efectivo (ya descontadas):</span>
+                            <strong id="cierre-voids-display">$0.00</strong>
                         </div>
                         
                         <div style="border-top: 1px dashed var(--border-color); padding-top: 10px; display: flex; justify-content: space-between; align-items: center;">
@@ -3054,6 +3055,10 @@
                         <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; color: #8b5cf6;">
                             <span>(+) Tarjetas Débito / Crédito:</span>
                             <strong id="cierre-card-sales-display">+$0.00</strong>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; color: #d97706;">
+                            <span>(+) Ventas en Cuenta Corriente:</span>
+                            <strong id="cierre-credit-sales-display">+$0.00</strong>
                         </div>
                         
                         <div style="border-top: 1px dashed var(--border-color); padding-top: 8px; margin-top: 6px; display: flex; justify-content: space-between; font-size: 13px; font-weight: 600;">

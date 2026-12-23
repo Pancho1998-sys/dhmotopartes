@@ -1326,6 +1326,26 @@ function selectCheckoutMethod(method) {
     selector.querySelectorAll('.method-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
 
+    if (typeof calculateCartTotals === 'function' && typeof roundSaleAmount === 'function') {
+        const { total: baseTotal } = calculateCartTotals();
+        const cardSurcharge = method === 'card' ? roundSaleAmount(baseTotal * 0.10) : 0;
+        checkoutTotalVal = roundSaleAmount(baseTotal + cardSurcharge);
+
+        const totalDisplayEl = document.getElementById('checkout-total-display');
+        if (totalDisplayEl) {
+            totalDisplayEl.textContent = `${state.settings.currency}${checkoutTotalVal.toFixed(2)}`;
+        }
+        const surchargeNoteEl = document.getElementById('checkout-card-surcharge-note');
+        if (surchargeNoteEl) {
+            if (method === 'card' && cardSurcharge > 0) {
+                surchargeNoteEl.textContent = `Incluye recargo del 10% por Tarjeta (+${state.settings.currency}${cardSurcharge.toFixed(2)})`;
+                surchargeNoteEl.style.display = 'block';
+            } else {
+                surchargeNoteEl.style.display = 'none';
+            }
+        }
+    }
+
     const cashSection = document.getElementById('checkout-cash-inputs');
     const mixedSection = document.getElementById('checkout-mixed-inputs');
     const creditInfo = document.getElementById('checkout-credit-info');

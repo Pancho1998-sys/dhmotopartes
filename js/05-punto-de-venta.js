@@ -517,6 +517,28 @@ function clearCart() {
 // Calculate totals & update UI
 let cartDiscount = { type: 'amount', value: 0 };
 
+function roundSaleAmount(val) {
+    return Math.round((Number(val) || 0) * 100) / 100;
+}
+
+function calculateCartTotals() {
+    const subtotal = roundSaleAmount(
+        state.cart.reduce((sum, item) => sum + roundSaleAmount((Number(item.price) || 0) * (Number(item.quantity) || 0)), 0)
+    );
+    let discountAmt = 0;
+    if (cartDiscount.type === 'amount') {
+        discountAmt = Number(cartDiscount.value) || 0;
+    } else {
+        discountAmt = subtotal * ((Number(cartDiscount.value) || 0) / 100);
+    }
+    discountAmt = roundSaleAmount(Math.min(Math.max(0, discountAmt), subtotal));
+    const taxableAmount = roundSaleAmount(Math.max(0, subtotal - discountAmt));
+    const taxRate = (parseFloat(state.settings && state.settings.storeTax) || 0) / 100;
+    const tax = roundSaleAmount(taxableAmount * taxRate);
+    const total = roundSaleAmount(taxableAmount + tax);
+    return { subtotal, discountAmt, taxableAmount, taxRate, tax, total };
+}
+
 function renderCart() {
     const list = document.getElementById('cart-items-list');
 
@@ -553,7 +575,7 @@ function renderCart() {
                     <button class="qty-btn" onclick="modifyCartItemQty('${lineKey}', 1)">+</button>
                 </div>
                 <div class="cart-item-price">
-                    ${state.settings.currency}${(item.price * item.quantity).toFixed(2)}
+                    ${state.settings.currency}${roundSaleAmount(item.price * item.quantity).toFixed(2)}
                 </div>
             </div>
         `;
@@ -561,22 +583,7 @@ function renderCart() {
     list.innerHTML = itemsHtml;
 
     // Totals Math
-    const subtotal = state.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-
-    // Apply Discount
-    let discountAmt = 0;
-    if (cartDiscount.type === 'amount') {
-        discountAmt = cartDiscount.value;
-    } else {
-        discountAmt = subtotal * (cartDiscount.value / 100);
-    }
-    // Cap discount at subtotal
-    discountAmt = Math.min(discountAmt, subtotal);
-
-    const taxableAmount = Math.max(0, subtotal - discountAmt);
-    const taxRate = state.settings.storeTax / 100;
-    const tax = taxableAmount * taxRate;
-    const total = taxableAmount + tax;
+    const { subtotal, discountAmt, tax, total } = calculateCartTotals();
 
     // Set summary elements
     document.getElementById('cart-summary-subtotal').textContent = `${state.settings.currency}${subtotal.toFixed(2)}`;
@@ -606,17 +613,8 @@ let checkoutTotalVal = 0;
 
 function openCheckoutModal() {
     // Calculate total from cart
-    const subtotal = state.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-    let discountAmt = 0;
-    if (cartDiscount.type === 'amount') {
-        discountAmt = cartDiscount.value;
-    } else {
-        discountAmt = subtotal * (cartDiscount.value / 100);
-    }
-    discountAmt = Math.min(discountAmt, subtotal);
-    const taxableAmount = Math.max(0, subtotal - discountAmt);
-    const tax = taxableAmount * (state.settings.storeTax / 100);
-    checkoutTotalVal = taxableAmount + tax;
+    const { total } = calculateCartTotals();
+    checkoutTotalVal = total;
 
     document.getElementById('checkout-total-display').textContent = `${state.settings.currency}${checkoutTotalVal.toFixed(2)}`;
     if (typeof prepararCobroFiscal === 'function') prepararCobroFiscal();
@@ -627,24 +625,26 @@ function openCheckoutModal() {
         });
     }
 
-    // Render Quick Cash buttons (rounding bills in cash)
+    // Render Quick Cash buttons (exact + rounding bills in cash)
     const quickContainer = document.getElementById('quick-cash-container');
-    const exactOption = Math.ceil(checkoutTotalVal);
+    const exactOption = checkoutTotalVal;
+    const ceilInt = Math.ceil(checkoutTotalVal);
     const options = [
         exactOption,
-        Math.ceil(exactOption / 100) * 100, // round next 100
-        Math.ceil(exactOption / 500) * 500, // round next 500
-        Math.ceil(exactOption / 1000) * 1000 // round next 1000
+        Math.ceil(ceilInt / 100) * 100, // round next 100
+        Math.ceil(ceilInt / 500) * 500, // round next 500
+        Math.ceil(ceilInt / 1000) * 1000 // round next 1000
     ];
     // Remove duplicates
     const uniqueOptions = [...new Set(options)].sort((a, b) => a - b);
 
     let cashBtns = '';
     uniqueOptions.forEach(opt => {
-        const isExact = opt === exactOption;
+        const isExact = Math.abs(opt - exactOption) < 0.005;
+        const formattedOpt = Number.isInteger(opt) ? opt : opt.toFixed(2);
         const label = isExact
-            ? `Exacto ${state.settings.currency}${opt} [Alt+E]`
-            : `${state.settings.currency}${opt}`;
+            ? `Exacto ${state.settings.currency}${formattedOpt} [Alt+E]`
+            : `${state.settings.currency}${formattedOpt}`;
         cashBtns += `
             <button class="quick-cash-btn" data-amount="${opt}">
                 ${label}
@@ -664,6 +664,8 @@ function openCheckoutModal() {
     if (creditInfo) creditInfo.style.display = 'none';
     const digitalInfo = document.getElementById('checkout-digital-info');
     if (digitalInfo) digitalInfo.style.display = 'none';
+    const surchargeNote = document.getElementById('checkout-card-surcharge-note');
+    if (surchargeNote) surchargeNote.style.display = 'none';
 
     openModal('modal-checkout');
 }
@@ -673,12 +675,12 @@ function calculateChange() {
     const received = parseFloat(receivedInput.value) || 0;
     const confirmBtn = document.getElementById('checkout-confirm-btn');
 
-    const change = received - checkoutTotalVal;
+    const change = roundSaleAmount(received - checkoutTotalVal);
 
     const changeDisplay = document.getElementById('checkout-change-display');
     changeDisplay.textContent = `${state.settings.currency}${Math.max(0, change).toFixed(2)}`;
 
-    if (change >= -0.01) { // allow fractional rounding
+    if (change >= -0.009) { // allow fractional rounding
         confirmBtn.disabled = false;
         changeDisplay.className = "change-value text-success";
     } else {
@@ -1068,25 +1070,19 @@ async function processCheckout() {
     }
 
     // Cart calculations
-    const subtotal = state.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-    let discountAmt = 0;
-    if (cartDiscount.type === 'amount') {
-        discountAmt = cartDiscount.value;
-    } else {
-        discountAmt = subtotal * (cartDiscount.value / 100);
-    }
-    discountAmt = Math.min(discountAmt, subtotal);
-    const taxableAmount = Math.max(0, subtotal - discountAmt);
-    const tax = taxableAmount * (state.settings.storeTax / 100);
-    const total = taxableAmount + tax;
+    const { subtotal, discountAmt, tax, total: baseTotal } = calculateCartTotals();
 
     // Capture payment details
     const activeMethod = document.querySelector('#checkout-method-selector .method-btn.active').dataset.method;
+    const cardSurcharge = activeMethod === 'card' ? roundSaleAmount(baseTotal * 0.10) : 0;
+    const total = roundSaleAmount(baseTotal + cardSurcharge);
+    checkoutTotalVal = total;
+
     let finalPaymentMethod = activeMethod;
-    let salePayments = [{ method: activeMethod, amount: Math.round(total * 100) / 100 }];
+    let salePayments = [{ method: activeMethod, amount: total }];
     let creditChargeAmount = activeMethod === 'credit' ? total : 0;
-    let received = activeMethod === 'cash' ? (parseFloat(document.getElementById('checkout-cash-received').value) || 0) : checkoutTotalVal;
-    let change = received - checkoutTotalVal;
+    let received = activeMethod === 'cash' ? roundSaleAmount(parseFloat(document.getElementById('checkout-cash-received').value) || 0) : total;
+    let change = roundSaleAmount(received - total);
     let cashReceivedMixed = 0;
 
     if (activeMethod === 'mixed') {
@@ -1220,6 +1216,7 @@ async function processCheckout() {
         subtotal,
         discount: discountAmt,
         tax,
+        cardSurcharge,
         total,
         paymentMethod: finalPaymentMethod,
         payments: salePayments,

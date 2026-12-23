@@ -55,6 +55,10 @@ window.setCashScope = function(scope) {
     renderCaja();
 };
 
+function roundCashAmount(val) {
+    return Math.round((Number(val) || 0) * 100) / 100;
+}
+
 function getLastClosure(cajaType = null) {
     if (!state.cashClosures || state.cashClosures.length === 0) return null;
     const sorted = [...state.cashClosures].sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -75,26 +79,26 @@ function getShiftMetrics(cajaType = currentCashScope) {
         const localM = getShiftMetrics('local');
         const wholesaleM = getShiftMetrics('wholesale');
 
-        const initialBalance = localM.initialBalance + wholesaleM.initialBalance;
-        const cashSales = localM.cashSales + wholesaleM.cashSales;
+        const initialBalance = roundCashAmount(localM.initialBalance + wholesaleM.initialBalance);
+        const cashSales = roundCashAmount(localM.cashSales + wholesaleM.cashSales);
         const cashSalesCount = localM.cashSalesCount + wholesaleM.cashSalesCount;
-        const transferSales = localM.transferSales + wholesaleM.transferSales;
+        const transferSales = roundCashAmount(localM.transferSales + wholesaleM.transferSales);
         const transferSalesCount = localM.transferSalesCount + wholesaleM.transferSalesCount;
-        const mpSales = localM.mpSales + wholesaleM.mpSales;
+        const mpSales = roundCashAmount(localM.mpSales + wholesaleM.mpSales);
         const mpSalesCount = localM.mpSalesCount + wholesaleM.mpSalesCount;
-        const cardSales = localM.cardSales + wholesaleM.cardSales;
+        const cardSales = roundCashAmount(localM.cardSales + wholesaleM.cardSales);
         const cardSalesCount = localM.cardSalesCount + wholesaleM.cardSalesCount;
-        const creditSales = localM.creditSales + wholesaleM.creditSales;
+        const creditSales = roundCashAmount(localM.creditSales + wholesaleM.creditSales);
         const creditSalesCount = localM.creditSalesCount + wholesaleM.creditSalesCount;
-        const digitalTotal = localM.digitalTotal + wholesaleM.digitalTotal;
-        const otherSales = localM.otherSales + wholesaleM.otherSales;
-        const grandTotal = localM.grandTotal + wholesaleM.grandTotal;
-        const inflowsTotal = localM.inflowsTotal + wholesaleM.inflowsTotal;
+        const digitalTotal = roundCashAmount(localM.digitalTotal + wholesaleM.digitalTotal);
+        const otherSales = roundCashAmount(localM.otherSales + wholesaleM.otherSales);
+        const grandTotal = roundCashAmount(localM.grandTotal + wholesaleM.grandTotal);
+        const inflowsTotal = roundCashAmount(localM.inflowsTotal + wholesaleM.inflowsTotal);
         const inflowsCount = localM.inflowsCount + wholesaleM.inflowsCount;
-        const outflowsTotal = localM.outflowsTotal + wholesaleM.outflowsTotal;
+        const outflowsTotal = roundCashAmount(localM.outflowsTotal + wholesaleM.outflowsTotal);
         const outflowsCount = localM.outflowsCount + wholesaleM.outflowsCount;
-        const voidsTotal = localM.voidsTotal + wholesaleM.voidsTotal;
-        const expectedCash = localM.expectedCash + wholesaleM.expectedCash;
+        const voidsTotal = roundCashAmount(localM.voidsTotal + wholesaleM.voidsTotal);
+        const expectedCash = roundCashAmount(localM.expectedCash + wholesaleM.expectedCash);
 
         const shiftMovements = [...localM.shiftMovements, ...wholesaleM.shiftMovements].sort((a, b) => new Date(b.date) - new Date(a.date));
         const shiftSales = [...localM.shiftSales, ...wholesaleM.shiftSales].sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -139,7 +143,7 @@ function getShiftMetrics(cajaType = currentCashScope) {
         : 'Inicio del Sistema';
 
     // Base initial cash balance for active shift of this specific caja
-    const initialBalance = lastClosure ? (lastClosure.actualCash || 0) : 0;
+    const initialBalance = roundCashAmount(lastClosure ? (lastClosure.actualCash || 0) : 0);
 
     // Filter sales in current shift for this specific caja
     const shiftSales = state.sales ? state.sales.filter(s => {
@@ -193,24 +197,30 @@ function getShiftMetrics(cajaType = currentCashScope) {
         if (hasCredit) creditSalesCount++;
     });
 
-    const voidsTotal = shiftSales
+    const voidsTotal = roundCashAmount(shiftSales
         .filter(s => s.status === 'voided')
         .reduce((sum, s) => {
             const cashPart = resolvePayments(s)
                 .filter(p => p.method === 'cash')
                 .reduce((pSum, p) => pSum + p.amount, 0);
             return sum + cashPart;
-        }, 0);
+        }, 0));
+
+    cashSales = roundCashAmount(cashSales);
+    transferSales = roundCashAmount(transferSales);
+    mpSales = roundCashAmount(mpSales);
+    cardSales = roundCashAmount(cardSales);
+    creditSales = roundCashAmount(creditSales);
 
     // Totales Digitales y Generales
-    const digitalTotal = transferSales + mpSales + cardSales;
-    const otherSales = completedSales.reduce((sum, s) => {
+    const digitalTotal = roundCashAmount(transferSales + mpSales + cardSales);
+    const otherSales = roundCashAmount(completedSales.reduce((sum, s) => {
         const nonCash = resolvePayments(s)
             .filter(p => p.method !== 'cash')
             .reduce((pSum, p) => pSum + p.amount, 0);
         return sum + nonCash;
-    }, 0);
-    const grandTotal = cashSales + otherSales;
+    }, 0));
+    const grandTotal = roundCashAmount(cashSales + otherSales);
 
     // Filter cash movements in current shift for this specific caja
     const shiftMovements = state.cashMovements ? state.cashMovements.filter(m => {
@@ -222,14 +232,15 @@ function getShiftMetrics(cajaType = currentCashScope) {
     const isCashMovement = (m) => !m.paymentMethod || m.paymentMethod === 'cash';
 
     const cashInflows = shiftMovements.filter(m => m.type === 'inflow' && isCashMovement(m));
-    const inflowsTotal = cashInflows.reduce((sum, m) => sum + m.amount, 0);
+    const inflowsTotal = roundCashAmount(cashInflows.reduce((sum, m) => sum + (Number(m.amount) || 0), 0));
     const inflowsCount = cashInflows.length;
 
     const cashOutflows = shiftMovements.filter(m => m.type === 'outflow' && isCashMovement(m));
-    const outflowsTotal = cashOutflows.reduce((sum, m) => sum + m.amount, 0);
+    const outflowsTotal = roundCashAmount(cashOutflows.reduce((sum, m) => sum + (Number(m.amount) || 0), 0));
     const outflowsCount = cashOutflows.length;
 
-    const expectedCash = initialBalance + cashSales + inflowsTotal - outflowsTotal - voidsTotal;
+    // cashSales ya excluye ventas anuladas (status !== 'completed'), por lo que voidsTotal no debe restarse de nuevo
+    const expectedCash = roundCashAmount(initialBalance + cashSales + inflowsTotal - outflowsTotal);
 
     return {
         currency,
@@ -584,7 +595,7 @@ function populateCierreModal(cajaType) {
     document.getElementById('cierre-cash-sales-display').textContent = `+${currency}${metrics.cashSales.toFixed(2)} (${metrics.cashSalesCount} ventas)`;
     document.getElementById('cierre-inflows-display').textContent = `+${currency}${metrics.inflowsTotal.toFixed(2)} (${metrics.inflowsCount} mov.)`;
     document.getElementById('cierre-outflows-display').textContent = `-${currency}${metrics.outflowsTotal.toFixed(2)} (${metrics.outflowsCount} mov.)`;
-    document.getElementById('cierre-voids-display').textContent = `-${currency}${metrics.voidsTotal.toFixed(2)}`;
+    document.getElementById('cierre-voids-display').textContent = `${currency}${metrics.voidsTotal.toFixed(2)}`;
     document.getElementById('cierre-expected-display').textContent = `${currency}${metrics.expectedCash.toFixed(2)}`;
 
     const elCierreTransf = document.getElementById('cierre-transfer-sales-display');
@@ -595,6 +606,9 @@ function populateCierreModal(cajaType) {
 
     const elCierreCard = document.getElementById('cierre-card-sales-display');
     if (elCierreCard) elCierreCard.textContent = `+${currency}${metrics.cardSales.toFixed(2)} (${metrics.cardSalesCount} ventas)`;
+
+    const elCierreCredit = document.getElementById('cierre-credit-sales-display');
+    if (elCierreCredit) elCierreCredit.textContent = `+${currency}${metrics.creditSales.toFixed(2)} (${metrics.creditSalesCount} ventas)`;
 
     const elCierreDigital = document.getElementById('cierre-digital-total-display');
     if (elCierreDigital) elCierreDigital.textContent = `${currency}${metrics.digitalTotal.toFixed(2)}`;
@@ -664,8 +678,8 @@ async function processCierreCaja(e) {
     const cajaName = cajaType === 'wholesale' ? 'Mayorista' : 'Local (Mostrador)';
 
     const metrics = getShiftMetrics(cajaType);
-    const actualCash = parseFloat(document.getElementById('cierre-actual-cash').value) || 0;
-    const difference = actualCash - metrics.expectedCash;
+    const actualCash = roundCashAmount(parseFloat(document.getElementById('cierre-actual-cash').value) || 0);
+    const difference = roundCashAmount(actualCash - metrics.expectedCash);
     const targetEmail = document.getElementById('cierre-target-email').value.trim() || 'dhmotopartes@gmail.com';
     const notes = document.getElementById('cierre-notes').value.trim();
 
@@ -737,7 +751,7 @@ async function processCierreCaja(e) {
 }
 
 async function sendCierreEmail(closureObj) {
-    const targetEmail = closureObj.targetEmail || 'dhmotopartes@gmail.com';
+    const targetEmail = closureObj.emailSentTo || closureObj.targetEmail || 'dhmotopartes@gmail.com';
     const storeName = (state.settings && state.settings.storeName) || 'DH Motopartes';
     const currency = (state.settings && state.settings.currency) || '$';
     const cajaName = closureObj.cajaName || (closureObj.cajaType === 'wholesale' ? 'Mayorista' : 'Local (Mostrador)');
@@ -831,7 +845,7 @@ window.viewClosureDetail = function(closureId) {
                 <div><strong>Caja:</strong> ${closure.cajaName || (isWholesale ? 'Mayorista' : 'Local')}</div>
                 <div><strong>Fecha Cierre:</strong> ${formattedDate}</div>
                 <div><strong>Cajero:</strong> ${closure.cashierName || closure.closedBy}</div>
-                <div><strong>Enviado a:</strong> ${closure.targetEmail || 'dhmotopartes@gmail.com'}</div>
+                <div><strong>Enviado a:</strong> ${closure.emailSentTo || closure.targetEmail || 'dhmotopartes@gmail.com'}</div>
             </div>
 
             <table style="width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 12px;">
@@ -840,7 +854,7 @@ window.viewClosureDetail = function(closureId) {
                     <tr style="color: var(--emerald);"><td>(+) Ventas Efectivo:</td><td style="text-align: right;">+${currency}${(closure.cashSales || 0).toFixed(2)}</td></tr>
                     <tr style="color: var(--emerald);"><td>(+) Otros Ingresos:</td><td style="text-align: right;">+${currency}${(closure.inflows || 0).toFixed(2)}</td></tr>
                     <tr style="color: var(--danger);"><td>(-) Egresos / Retiros:</td><td style="text-align: right;">-${currency}${(closure.outflows || 0).toFixed(2)}</td></tr>
-                    <tr style="color: var(--danger);"><td>(-) Anulaciones:</td><td style="text-align: right;">-${currency}${(closure.voidsTotal || 0).toFixed(2)}</td></tr>
+                    <tr style="color: var(--text-muted);"><td>Anulaciones Efectivo (info):</td><td style="text-align: right;">${currency}${(closure.voidsTotal || 0).toFixed(2)}</td></tr>
                     <tr style="border-top: 1px dashed var(--border-color); font-weight: 700; font-size: 13px;">
                         <td>EFECTIVO ESPERADO:</td>
                         <td style="text-align: right;">${currency}${(closure.expectedCash || 0).toFixed(2)}</td>
